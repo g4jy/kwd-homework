@@ -349,6 +349,9 @@ html.sx.v2[data-theme="dark"] { --line-ui: #6F7A85; }
 .sx.v2 .sbar.wait { background: var(--warn-soft); color: var(--warn); }
 .sx.v2 .sbar.ok { background: var(--ok-soft); color: var(--ok); }
 .sx.v2 .sbar.bad { background: var(--bad-soft); color: var(--bad); }
+.sx.v2 .sbar.idle { background: var(--info-soft); color: var(--info); }   /* 12/04 넘기기 확인 기다림(3분 넘음): 보내는 중 아님 */
+.sx.v2 .sbar .unsaved-note { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }   /* 12/04 저장 못 한 답: 중립 한 줄 */
+.sx.v2 .sbar .unsaved-list { flex: 1 1 100%; margin: 4px 0 0; padding-left: 18px; color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
 .sx.v2 .sbar .sbar-t { font-size: 17px; font-weight: 700; }
 .sx.v2 .sbar .sbar-s { flex: 1 1 100%; color: var(--ink-2); font-size: 14px; line-height: 1.4; }
 .sx.v2 .sbar .btn { min-height: 44px; font-size: 15px; background: var(--surface); }

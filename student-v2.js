@@ -331,7 +331,7 @@
       list.appendChild(el('div', { class: 'grp' + (open ? ' open' : '') }, row, sub));
     });
     scr.appendChild(list);
-    if (gs.some(function (x) { return x.n < x.ts.length; }) && (doneG || day.tasks.some(function (t) { return t.steps.some(function (x) { return x.sub; }); }) || (this.box.mem || []).length)) scr.appendChild(this.saveNode());   // T146zf 학생 'I hope it went through' → 저장 상태를 늘 한 줄로
+    if (gs.some(function (x) { return x.n < x.ts.length; }) && (doneG || day.tasks.some(function (t) { return t.steps.some(function (x) { return x.sub; }); }) || (this.box.mem || []).length || this.box.state().nl)) scr.appendChild(this.saveNode());   // T146zf 학생 'I hope it went through' → 저장 상태를 늘 한 줄로
     var nextG = gs.filter(function (x) { return x.n < x.ts.length; })[0];
     if (nextG) foot.appendChild(B(L.go, 'pri', function () { self.goGroup(nextG.g); }, { 'data-act': 'continue' }));
     else { scr.insertBefore(this.saveNode(), scr.firstChild); scr.appendChild(el('p', { class: 'hint1', 'data-act': 'all-done' }, L.allDone)); scr.appendChild(this.endCard()); this.moreButtons(foot); }   // T146zx 끝 화면 맨 위 = 보내는 중 / Done ✓
@@ -354,19 +354,43 @@
     }); }
     return n;
   };
-  function paintSave(n, box) {   // T146zx 색 띠: 노랑 = 보내는 중 · 초록 = Done ✓ · 빨강 = 다시 보내기 (답은 이 폰에, 뒤에서 자동으로 다시)
+  function paintSave(n, box) {   // 12/04 저장 못 한 답이 있으면 띠 아래에 중립 한 줄 (빨간 띠 아님)
+    paintSave0(n, box);
+    var x = box.state();
+    if (!U.PREVIEW && x.nl && x.s !== 'failed') n.appendChild(unsavedNote(box));
+  }
+  /** 12/04 '저장 못 한 답' 안내: 과제가 바뀌어 서버가 받을 수 없는 답 — 쓴 글은 이 폰에 남음 · 보기 · 확인(안내만 닫음, 기록은 남음) */
+  function unsavedNote(box) {
+    var ls = box.lost.filter(function (it) { return !it.seen; }), k = ls.length;
+    var w = el('div', { class: 'unsaved-note', 'data-act': 'unsaved-note' },
+      el('span', { class: 'sbar-s' }, U.tx(k + (k > 1 ? ' answers' : ' answer') + ' could not be saved because this homework was changed. What you wrote is kept on this phone.',
+        '과제가 바뀌어서 답 ' + k + '개는 저장하지 못했어요. 쓴 답은 이 폰에 남아 있어요.')));
+    var list = el('ul', { class: 'unsaved-list', hidden: 'hidden' });
+    ls.forEach(function (it) { list.appendChild(el('li', { lang: 'ko' }, U.answerText(it.payload) || U.tx('(no text)', '(글 없음)'))); });
+    w.appendChild(B(U.tx('See', '보기', 1), 'sm', function () { if (list.hasAttribute('hidden')) list.removeAttribute('hidden'); else list.setAttribute('hidden', 'hidden'); }, { 'data-act': 'unsaved-see' }));
+    w.appendChild(B(U.tx('OK', '확인', 1), 'sm', function () { box.seenLost(); }, { 'data-act': 'unsaved-ok' }));
+    w.appendChild(list);
+    return w;
+  }
+  function paintSave0(n, box) {   // T146zx 색 띠: 노랑 = 보내는 중 · 초록 = Done ✓ · 빨강 = 다시 보내기 (답은 이 폰에, 뒤에서 자동으로 다시)
     if (U.PREVIEW) { n.setAttribute('data-state', 'preview'); n.textContent = U.tx('Preview — nothing is saved', '미리 보기 — 저장하지 않아요'); return; }
     var x = box.state(), q = x.q, nf = x.nf;
     n.textContent = ''; n.setAttribute('data-n', String(q || nf)); n.setAttribute('data-state', x.s);
-    n.className = 'save-state sbar ' + (x.s === 'saved' ? 'ok' : x.s === 'failed' || x.s === 'stuck' ? 'bad' : 'wait');
+    n.className = 'save-state sbar ' + (x.s === 'saved' ? 'ok' : x.s === 'failed' || x.s === 'stuck' ? 'bad' : x.s === 'held' ? 'idle' : 'wait');
     var head = function (t) { n.appendChild(el('b', { class: 'sbar-t' }, t)); }, sub = function (t) { n.appendChild(el('span', { class: 'sbar-s' }, t)); };
+    if (x.s === 'held') {   // 12/04 새 세트 넘기기를 서버가 아직 확인 안 함(3분 넘음): '보내는 중…'이 아님 — 정직하게
+      head(U.tx('Not sent yet — will send when connected', '아직 안 보냄 — 연결되면 보내요', 1));
+      sub(U.tx('Your answers are kept on this phone. They go to Dongjae by themselves when the connection works — you can close the app.', '답은 이 폰에 있어요. 연결되면 저절로 선생님께 가요. 앱을 닫아도 돼요.'));
+      n.appendChild(B(U.tx('Try now', '지금 해 보기', 1), 'sm', function () { box.kickAdv(true); }, { 'data-act': 'resend-held' }));
+      return;
+    }
     if (x.s === 'failed') {   // T146zp 서버가 받지 않은 답: 버리지 않음 (화면 완료 유지)
       head(U.tx('Not saved', '저장 안 됨', 1));
       sub(U.tx(nf + (nf > 1 ? ' answers were' : ' answer was') + ' not saved. Your work is kept on this phone.', '답 ' + nf + '개가 저장되지 않았어요. 이 폰에 남아 있어요.'));
       n.appendChild(B(U.tx('Send again', '다시 보내기', 1), 'sm', function () { box.retryFailed(); }, { 'data-act': 'resend-failed' }));
       return;
     }
-    if (x.s === 'saved') { head(U.tx('Done ✓', '완료 ✓', 1)); sub(U.tx('All your answers are saved.', '답이 모두 저장됐어요.')); return; }
+    if (x.s === 'saved') { head(U.tx('Done ✓', '완료 ✓', 1)); sub(x.nl ? U.tx('Your other answers are saved.', '다른 답은 저장됐어요.') : U.tx('All your answers are saved.', '답이 모두 저장됐어요.')); return; }
     if (x.s === 'stuck') {
       head(U.tx('Not sent yet', '아직 못 보냄', 1));
       sub(U.tx(q + (q > 1 ? ' answers are' : ' answer is') + ' kept on this phone. It keeps trying by itself.', '답 ' + q + '개가 이 폰에 있어요. 저절로 다시 보내요.'));

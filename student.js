@@ -90,7 +90,29 @@
   }
   var KINDS = [['word', 'Word', '단어'], ['grammar', 'Grammar', '어법'], ['pron', 'Sound', '발음'], ['meaning', 'Meaning', '뜻 모름']];
 
-  function App(root, opts) { this.root = root; this.key = opts.key; this.box = new U.Outbox('s_' + opts.key); this.open = null; this.gOpen = null; this.timers = {}; this.dayOverride = null; }
+  function App(root, opts) {
+    var self = this; this.root = root; this.key = opts.key; this.box = new U.Outbox('s_' + opts.key); this.open = null; this.gOpen = null; this.timers = {}; this.dayOverride = null;
+    this.box.onHeld = function () { return self.retryAdv(); };   // 12/04 넘기기 다시 (인터넷 돌아옴·앱으로 돌아옴·15초 타이머, 간격 늘려 가며)
+  }
+  /** 12/04 '다음 과제 받기' 넘기기가 실패해 새 세트 답이 폰에서 기다리는 중 → 앱을 다시 열지 않아도 넘기기를 다시 함 (U.adv.run 이어서: 서버를 먼저 보고 아직 옛 세트일 때만 넘김).
+   *  이미 넘기는 중이면 null. 끝나면 서버 값으로 맞추고 기다리던 답을 보냄 */
+  App.prototype.retryAdv = function () {
+    var self = this;
+    if (this._advancing || U.PREVIEW || this.dayOverride || !U.adv) return null;
+    var mk = U.adv.get(this.key); if (!mk) return null;
+    var gen = this._gen || 0, run = this._advancing = U.adv.run(this.key, Object.assign({}, mk, { resume: 1 }));
+    var end = function () { if (self._advancing === run) self._advancing = null; };
+    run.then(function (srv) {
+      end();
+      if ((self._gen || 0) === gen && !self.dayOverride && srv && srv.day && srv.student) {
+        U.dayCache.set(self.key, srv);
+        if (self.midTask()) { self.dirty = true; self.fromServer = false; if (self.data && self.day && srv.day.dayset_id === self.day.dayset_id) self.data.next_set = srv.next_set; }
+        else { self.reloaded(srv, gen, null); self.afterServer(srv); }
+      }
+      self.box.flush();
+    }, function () { end(); });
+    return run;
+  };
   App.prototype.tm = function (tid) { return this.timers[tid] || (this.timers[tid] = { dwell: 0, openAt: null, stepStart: null }); };
   /** T146a 저장본이 오늘 것이면 (그 학생 시간대 기준) 바로 그림. 다른 날·지난 세트·선생님 검토(t=)는 저장본 안 씀 */
   App.prototype.cached = function () {
@@ -1362,7 +1384,13 @@
   App.prototype.submitStep = function (t, st, ans, getMedia, doneBtn, getMedia2) {
     var cur = this.task(t.task_id);   // T146zs 화면을 그린 뒤 day 가 바뀌었으면 지금 day 의 같은 문항·단계에 씀 (옛 객체에 쓰면 완료가 사라짐)
     if (cur && cur !== t) { var cs = cur.steps.filter(function (x) { return x.step_id === st.step_id; })[0]; if (cs) { ['_q', '_att', '_first', '_skipW', '_prac'].forEach(function (f) { if (t[f] !== undefined && cur[f] === undefined) cur[f] = t[f]; }); t = cur; st = cs; } }
-    var self = this, tm = this.tm(t.task_id), now = U.actMs();
+    var self = this, tm = this.tm(t.task_id), now = U.actMs(), wall = Date.now();
+    // 12/04 단계 시간은 낼 때 바로 셈하고 다음 단계 시작을 지금으로 (옛: 서버 답이 온 뒤에야 다시 시작 → 답이 줄에 쌓이면 단계 시간이 겹쳐 늘었음 11/29 78.9분).
+    // 앞 제출부터의 벽시계보다 길 수 없음
+    var stepMs = Math.max(0, now - (tm.stepStart || now));
+    if (tm.lastWall) stepMs = Math.min(stepMs, Math.max(0, wall - tm.lastWall));
+    var dwellMs = tm.dwell + (tm.openAt ? now - tm.openAt : 0);
+    tm.stepStart = now; tm.lastWall = wall;
     if (doneBtn) { doneBtn.disabled = true; doneBtn.textContent = U.tx('Sending…', '보내는 중…'); }
     var m1 = getMedia ? getMedia() : Promise.resolve(null), m2 = getMedia2 ? getMedia2() : Promise.resolve(null);
     // T146q (선생님 A8·A9) 서버 답(녹음은 10초 걸리기도)을 기다리지 않음: 이 기기에서 이 단계를 먼저 끝난 것으로 → 목록 숫자·다음 단계가 바로.
@@ -1379,12 +1407,11 @@
         if (self.view === 'task' && self.cur === t.task_id && finished(t)) self.render();
       }
       var payload = { key: self.key, dayset_id: self.day.dayset_id, task_id: t.task_id, step_id: st.step_id, answer: ans, media: m, media2: ms[1],
-        time_ms: now - (tm.stepStart || now), dwell_ms: tm.dwell + (tm.openAt ? now - tm.openAt : 0) };
+        time_ms: stepMs, dwell_ms: dwellMs };
       if (U.PREVIEW) { self.pvStep(t, st); return { preview: true }; }   // T146zr 이 탭에서 기억 · T119 미리 보기: 서버에 쓰지 않고 학생과 똑같이 다음으로
       self.markDone(t, st);   // T146zs 폰의 완료 기록 (보내기 전에)
       return self.box.send('student.step', payload);
     }).then(function (res) {
-      tm.stepStart = U.actMs();
       if (res.preview || res.queued) st.sub = { grade_status: res.preview ? 'preview' : 'pending', _local: res.queued ? 1 : undefined, auto: null, feedback: [], _choice: ans ? ans.choice : undefined, _typed: ans ? ans.typed : undefined };   // T146zf _local = 이 폰에만 (서버 아직)   // T146zb 고른 것 유지   // T125 옛 'will send when you are online' 알림 없앰(서버가 바쁠 때도 떠서 사실과 다름)
       else { st.sub = res.step; if (st.sub && ans && ans.typed) st.sub._typed = ans.typed; }
       t._active = null;

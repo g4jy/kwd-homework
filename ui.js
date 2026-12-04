@@ -287,7 +287,22 @@
   /** T146zp 저장 실패를 서버 기록으로 (선생님·부서가 봄). 실패해도 화면엔 영향 없음 */
   U.clientLog = function (key, kind, data) {
     if (U.PREVIEW || !key || !window.HW_CONFIG || !window.HW_CONFIG.API_URL) return;
-    try { U.call0('student.client_log', { key: key, kind: kind, data: data || {} }).catch(function () {}); } catch (e) { /* 무시 */ }
+    // 12/04 기기 정보: 기기마다 다른 실패를 찾게. 지금 서버(Code.gs saveErr_)는 data 의 action(20자)까지만 남김 → 짧은 요약을 action 에, 전체는 dev·ua
+    var d = Object.assign({}, data || {}), dv = U.device();
+    d.dev = dv.s; d.ua = dv.ua; d.mode = dv.mode; if (!d.action) d.action = dv.s;
+    try { U.call0('student.client_log', { key: key, kind: kind, data: d }).catch(function () {}); } catch (e) { /* 무시 */ }
+  };
+  /** 12/04 기기 요약: OS·브라우저(앱 안 브라우저면 그 앱)·여는 방식(app = 홈 화면 앱, inapp = 카톡 등 앱 안, tab = 브라우저 탭). s = 20자 안 */
+  U.device = function () {
+    var ua = String((window.navigator && navigator.userAgent) || ''), m;
+    var os = (m = /OS (\d+)[_.](\d+)/.exec(ua)) && /iPhone|iPad|iPod/.test(ua) ? 'iOS' + m[1] + '.' + m[2]
+      : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1) ? 'iOS'
+        : (m = /Android (\d+)/.exec(ua)) ? 'And' + m[1] : /Windows/.test(ua) ? 'Win' : /Mac OS X/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'CrOS' : /Linux/.test(ua) ? 'Lin' : '?';
+    var inapp = /KAKAOTALK/i.test(ua) ? 'kakao' : /Instagram/.test(ua) ? 'insta' : /FBAN|FBAV/.test(ua) ? 'fb' : /\bLine\//.test(ua) ? 'line' : /NAVER/.test(ua) ? 'naver' : /; wv\)/.test(ua) ? 'wv' : '';
+    var br = inapp || (/Edg\//.test(ua) ? 'edg' : /SamsungBrowser/.test(ua) ? 'sam' : /CriOS|Chrome\//.test(ua) ? 'chr' : /FxiOS|Firefox\//.test(ua) ? 'ffx' : /Safari\//.test(ua) ? 'saf' : '?');
+    var sa = false; try { sa = !!(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)); } catch (e) { /* 없음 */ }
+    var mode = sa ? 'app' : inapp ? 'inapp' : 'tab';
+    return { s: (os + ' ' + br + ' ' + mode).slice(0, 20), os: os, br: br, mode: mode, ua: ua.slice(0, 200) };
   };
   /** # 뒤 값 (서버로 안 가는 칸: 선생님 키 t, 미리 볼 세트 d) */
   U.hs = function (name) { var m = new RegExp('[#&]' + name + '=([^&]*)').exec(location.hash || ''); return m ? decodeURIComponent(m[1]) : null; };
@@ -962,52 +977,108 @@
         var cur = self.get(key) || mk;   // 다른 탭·앞 화면이 그사이 보냈을 수 있음 → 기기 표시를 다시 읽음
         if (cur.sent && Date.now() - cur.sent < 6 * 60000) return new Promise(function (ok) { setTimeout(ok, 20000); }).then(today).then(decide);   // 앞서 보낸 넘기기가 아직 서버에서 도는 중일 수 있음 (Apps Script 한 번 = 6분까지)
         mk.sent = Date.now(); self.set(key, mk);
-        return U.call('student.next_set', { key: key }, true).then(today, today);   // 넘기기는 이 한 번뿐: 답이 사라져도(오류) 다시 넘기지 않고 서버 값으로
+        return U.call('student.next_set', { key: key }, true).then(today, function (e) {   // 넘기기는 이 한 번뿐: 답이 사라져도(오류) 다시 넘기지 않고 서버 값으로
+          if (e && e.net && window.navigator && navigator.onLine === false) { delete mk.sent; self.set(key, mk); }   // 12/04 인터넷이 끊겨 서버에 닿지 않음 → '보냄' 표시를 지움 (다시 할 때 6분 기다리지 않게)
+          return today();
+        });
       };
       return first.then(decide).then(function (d) { self.clear(key); return d; });
     }
   };
   U.hasTouch = function () { try { return (navigator.maxTouchPoints || 0) > 0 || window.matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
+  /* 12/04 서버가 다시 보내도 받을 수 없는 답 (그 세트·문항·단계가 서버에 없음: 승인 뒤 고치기가 문항을 뺀 때 등) → 한 번만 다시 보내고 '저장 못 한 답'으로 */
+  U.PERM_REJ = /^(no task|no step|no day)$/;
+  /* 12/04 넘기기를 서버가 아직 확인 안 해 폰에서 기다리는 답: 이만큼 지나면 '보내는 중…'이 아니라 '아직 안 보냄 — 연결되면 보내요' */
+  U.HOLD_HONEST_MS = 180000;
+  /** 12/04 답에서 학생이 쓴 글 (저장 못 한 답 보기·서버 기록) */
+  U.answerText = function (p) {
+    var a = (p && p.answer) || {};
+    var s = a.typed || a.text || (Array.isArray(a.texts) && a.texts.filter(Boolean).join(' / ')) || (Array.isArray(a.answers) && a.answers.filter(function (x) { return typeof x === 'string' && x; }).join(' / ')) || '';
+    if (!s && (p && (p.media || p.media2))) s = '(recording / photo)';
+    return String(s);
+  };
   U.Outbox = function (name) {
     this.key = 'hw2_outbox_' + name; this.mem = U.store.get(this.key, []); this.busy = false; this.wait = 2000; this.listeners = [];
-    // T146zp 서버가 받지 않은 답(no day·no step 등)은 버리지 않고 여기 둠 → 화면 완료 유지 + '저장 안 됨 · 다시 보내기' (7일 지나면 정리)
-    this.failKey = this.key + '_failed'; this.failed = (U.store.get(this.failKey, []) || []).filter(function (it) { return it && it.payload && Date.now() - (it.failed_at || 0) < 7 * 864e5; });
-    var self = this;
-    window.addEventListener('online', function () { self.flush(); });
+    // 12/04 저장 못 한 답(서버가 영영 받지 않음): 지우지 않고 이 폰에 남김 (빨간 띠 없이, 학생이 볼 수 있게)
+    this.lostKey = this.key + '_unsaved'; this.lost = (U.store.get(this.lostKey, []) || []).filter(function (it) { return it && it.payload; });
+    // T146zp 서버가 받지 않은 답(no day·no step 등)은 버리지 않고 여기 둠 → 화면 완료 유지 + '저장 안 됨 · 다시 보내기'.
+    // 12/04 7일 지나면 지우지 않고 저장 못 한 답으로 옮김 (실패 시각 = 처음 거절된 때, 다시 보내기로 늘지 않음)
+    this.failKey = this.key + '_failed';
+    var f0 = (U.store.get(this.failKey, []) || []).filter(function (it) { return it && it.payload; }), self = this, old = [];
+    this.failed = f0.filter(function (it) { if (Date.now() - (it.failed_at || 0) < 7 * 864e5) return true; old.push(it); return false; });
+    if (old.length) { old.forEach(function (it) { self.giveUp(it, 'expired'); }); this.save(); }
+    window.addEventListener('online', function () { self.flush(); self.kickAdv(true); });
     // T127 탭이 안 보이면 다시 보내기 멈춤 · 실패 뒤 기다리는 시간(2초→60초) 전에는 15초 타이머도 안 보냄
     var due = function () { if (!document.hidden && Date.now() >= self.next) self.flush(); };
     this.next = 0;
     setInterval(due, 15000);
     document.addEventListener('visibilitychange', due);
+    // 12/04 폰으로 돌아오면(앱을 다시 봄) 넘기기를 바로 다시 확인 (기다리는 시간 무시)
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) self.kickAdv(true); });
+    // 12/04 띠 상태가 시간만으로 바뀔 때(기다린 지 3분) 다시 그림
+    setInterval(function () {
+      var s = self.state().s; if (s === self._lastS) return;
+      self._lastS = s; self.emit();
+      if (s === 'held' && !self._heldLogged && self.mem[0]) { self._heldLogged = 1; var p = self.mem[0].payload || {}; U.clientLog(p.key, 'held', { n: self.mem.length, err: 'waiting for next_set', dayset_id: p.dayset_id }); }   // 서버 기록 한 번
+    }, 5000);
     // T146zx 아직 못 보낸 답이 있으면 탭 닫기 전에 한 번 묻기(데스크톱 브라우저만 보임 — 답은 이 기기에 남아 다음에 열면 이어서 보냄)
     window.addEventListener('beforeunload', function (e) { if (self.mem.length && !U.PREVIEW) { e.preventDefault(); e.returnValue = ''; } });
   };
   /** T146zx 보내기 상태 하나: saving(보내는 중) · retry(다시 보내는 중, 1~2번 실패) · stuck(3번 넘게 실패 — 답은 이 폰에) · failed(서버가 안 받음) · saved(모두 저장) */
   U.Outbox.prototype.state = function () {
     var q = this.mem.length, nf = this.failed.length, tries = this.mem.reduce(function (m, it) { return Math.max(m, it.tries || 0); }, 0);
-    return { q: q, nf: nf, tries: tries, media: this.mem.filter(function (it) { return it.payload && (it.payload.media || it.payload.media2); }).length,
-      s: nf && !q ? 'failed' : !q ? 'saved' : tries >= 3 ? 'stuck' : tries ? 'retry' : 'saving' };
+    // 12/04 held = 줄의 답이 모두 넘기기 확인을 기다리는 중이고 가장 오래된 것이 3분(U.HOLD_HONEST_MS) 넘음 → '보내는 중…'이라고 하지 않음
+    var hd = q && U.adv ? this.mem.filter(function (it) { return U.adv.holds(it.payload); }) : [];
+    var hAge = hd.length === q && q ? Date.now() - Math.min.apply(null, hd.map(function (it) { return it.at || Date.now(); })) : 0;
+    var nl = this.lost.filter(function (it) { return !it.seen; }).length;
+    return { q: q, nf: nf, nl: nl, tries: tries, held: hd.length, media: this.mem.filter(function (it) { return it.payload && (it.payload.media || it.payload.media2); }).length,
+      s: nf && !q ? 'failed' : !q ? 'saved' : hAge > U.HOLD_HONEST_MS ? 'held' : tries >= 3 ? 'stuck' : tries ? 'retry' : 'saving' };
   };
+  U.Outbox.prototype.emit = function () { var n = this.mem.length; this.listeners.forEach(function (f) { f(n); }); };
   U.Outbox.prototype.save = function () {
     // T146zp 폰 저장 공간이 차면 답 줄이 저장되지 않아 앱을 닫으면 사라졌음 → 다시 받을 수 있는 화면 저장본(hw_day_*)부터 비우고 다시
     var ok = U.store.set(this.key, this.mem);
     if (!ok) { U.freeStore(); ok = U.store.set(this.key, this.mem); }
     if (!ok) ok = U.store.set(this.key, this.mem.filter(function (m) { return !m.payload.media; }));
     U.store.set(this.failKey, this.failed);
+    if (!U.store.set(this.lostKey, this.lost)) U.store.set(this.lostKey, this.lost.map(function (it) { var q = Object.assign({}, it.payload); delete q.media; delete q.media2; return Object.assign({}, it, { payload: q, media_dropped: 1 }); }));   // 12/04 공간이 없으면 글만
     if (!ok && !this._storeWarned && this.mem[0]) { this._storeWarned = 1; U.clientLog(this.mem[0].payload.key, 'store_fail', { n: this.mem.length }); }
-    var n = this.mem.length; this.listeners.forEach(function (f) { f(n); });
+    this.emit();
   };
-  /** T146zp 서버가 받지 않은 답 → 실패 줄(기기에 남김) + 서버 기록. 'already submitted' = 서버에 이미 있음 → 남기지 않음 */
+  /** T146zp 서버가 받지 않은 답 → 실패 줄(기기에 남김) + 서버 기록. 'already submitted' = 서버에 이미 있음 → 남기지 않음.
+   *  12/04 실패 시각은 처음 거절된 때 그대로(다시 보내기로 7일이 늘지 않음). 다시 받을 수 없는 거절(no task·no step·no day)은 한 번 다시 보낸 뒤 '저장 못 한 답'으로 */
   U.Outbox.prototype.rejected = function (item, msg) {
     if (/already submitted|미리 보기/.test(String(msg || ''))) return;
-    item.err = String(msg || 'error').slice(0, 80); item.failed_at = Date.now(); item.tries = 0;
+    item.err = String(msg || 'error').slice(0, 80); item.failed_at = item.failed_at || Date.now(); item.tries = 0;
+    item.rej = (item.rej || 0) + 1;
+    if (U.PERM_REJ.test(item.err) && item.rej >= 2) return this.giveUp(item, 'rejected');
     this.failed.push(item);
   };
+  /** 12/04 저장 못 한 답: 폰에 남김(글 그대로) + 서버 기록(student.client_log 'unsaved') — 빨간 띠는 없앰. 부르는 쪽이 save() */
+  U.Outbox.prototype.giveUp = function (item, why) {
+    var p = item.payload || {}, txt = U.answerText(p);
+    this.lost.push({ action: item.action, payload: p, err: item.err || '', why: why, at: item.at || null, failed_at: item.failed_at || null, lost_at: Date.now(), rej: item.rej || 0 });
+    if (this.lost.length > 200) this.lost = this.lost.slice(-200);
+    U.clientLog(p.key, 'unsaved', { err: (why === 'expired' ? 'expired 7d: ' : '') + (item.err || '') + ' x' + (item.rej || 0) + (txt ? ' · ' + txt.slice(0, 40) : ''), dayset_id: p.dayset_id, task_id: p.task_id, step_id: p.step_id });
+  };
+  /** 12/04 '저장 못 한 답' 안내를 본 것으로 (기록은 폰에 남음) */
+  U.Outbox.prototype.seenLost = function () { this.lost.forEach(function (it) { it.seen = 1; }); this.save(); };
   /** T146zp '다시 보내기': 실패 줄을 보낼 줄 뒤로 */
   U.Outbox.prototype.retryFailed = function () {
     if (!this.failed.length) return;
     this.mem = this.mem.concat(this.failed.map(function (it) { delete it.err; it.tries = 0; return it; })); this.failed = [];
     this.save(); this.flush();
+  };
+  /** 12/04 넘기기 확인을 기다리는 답이 줄 맨 앞에 있으면 넘기기를 다시 해 봄 (화면 App.retryAdv). 다시 하는 간격 15초 → 30초 → … 5분.
+   *  force = 인터넷이 돌아옴·앱으로 돌아옴·'지금 보내기' → 간격 무시. 답 자체는 넘기기가 끝날 때까지 보내지 않음(먼저 보내면 새 세트 복습 카드가 빠짐) */
+  U.Outbox.prototype.kickAdv = function (force) {
+    if (!this.onHeld || !this.mem.length || !U.adv || !U.adv.holds(this.mem[0].payload)) { this.advTry = 0; this.advNext = 0; return; }
+    var now = Date.now();
+    if (force) { this.advTry = 0; this.advNext = 0; }
+    if (now < (this.advNext || 0)) return;
+    var r = this.onHeld();
+    if (!r) return;   // 이미 넘기는 중
+    this.advNext = now + Math.min(15000 * Math.pow(2, this.advTry || 0), 300000); this.advTry = (this.advTry || 0) + 1;
   };
   U.Outbox.prototype.onChange = function (f) { this.listeners.push(f); };
   /** T146zy 서버에 닿은 뒤 한 번: 이 기기에 10분 넘게 못 보낸 답·실패 줄이 있으면 '못 보낸 답 N개'를 서버 기록으로 (hw_save_errors 에 pending) */
@@ -1040,7 +1111,7 @@
   U.Outbox.prototype.flush = function () {
     var self = this;
     if (this.busy || !this.mem.length) return;
-    if (U.adv && U.adv.holds(this.mem[0].payload)) return;   // 11/23b 넘기는 중인 새 세트의 답: 넘기기·새 세트 받기가 끝나면 보냄 (그 화면이 flush 를 부름 · 15초 타이머)
+    if (U.adv && U.adv.holds(this.mem[0].payload)) return this.kickAdv(false);   // 11/23b 넘기는 중인 새 세트의 답: 넘기기·새 세트 받기가 끝나면 보냄 (그 화면이 flush 를 부름 · 15초 타이머) · 12/04 넘기기가 실패했으면 다시
     this.busy = true;
     var many = this.batch();
     if (many) {
