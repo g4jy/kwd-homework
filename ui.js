@@ -875,6 +875,97 @@
    * id = SHA-256("kwd-snap-id:" + 키) 앞 32자, 열쇠 = SHA-256("kwd-snap-key:" + 키), AES-256-GCM, 안 = zlib(deflate) JSON
    * {made_at, ver, today, hub, next:[{date, data}]}. SNAP_URL 이 비었거나·브라우저가 못 하거나·파일이 없거나·깨졌거나·7일 넘으면 없는 것과 같음(오류 안 보임).
    * 미리 보기(#preview)는 쓰지도 받지도 않음. */
+  /* 12/06 (S146: "tell me what to do first" · "a list of homework one by one, in order") 남은 과제 = 지난 날 중 손 안 댄 날·하다 만 날·건너뛴 문항이 있는 날.
+   * 서버는 못 고침 → 화면이 이미 받는 값만 씀: student.lessons(받은 날 전부: 날짜·세트 id) + student.progress(지난 42일 날마다 상태:
+   * skipped = 답 0 · partial · on_time/late = 다 함(건너뜀은 모름) · rest) + 이 기기에서 연 세트(문항 상태, 건너뜀 포함).
+   * 저장: hw_todo_<키> = 바탕(날 목록·달력) · hw_dstat_<키> = 세트별 {d 날짜, n 문항, l 남음, s 건너뜀, t 손댐, r 쉼}. 서버 쓰기 없음 */
+  U.todo = (function () {
+    var T = {}, NB = 'hw_todo_', NS = 'hw_dstat_';
+    var TODO_WINDOW_DAYS = 14;   // 12/06 선생님: 지금 세트 날짜 앞 14일 안의 날만 (목록·허브 큰 칸·날 수·'All done' 막기·확인 호출). 더 오래된 날은 진척 → 단원으로만
+    T.WINDOW_DAYS = TODO_WINDOW_DAYS;
+    function minus(ymd, n) { var d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); }
+    function nm(p, k) { return p + String(k || '').slice(0, 80); }
+    T.base = function (k) { return U.store.get(nm(NB, k), null); };
+    /** lessons·progress 응답을 바탕으로 저장 (둘 중 하나만 와도 됨) */
+    T.setBase = function (k, lessons, progress) {
+      var b = T.base(k) || {};
+      if (lessons && (lessons.units || lessons.reviews)) {
+        var days = {};
+        (lessons.units || []).concat(lessons.reviews || []).forEach(function (u) { (u.days || []).forEach(function (x) { if (x && x[1] && /^\d{4}-\d{2}-\d{2}$/.test(String(x[0]))) days[x[1]] = String(x[0]); }); });
+        b.days = days; b.lat = Date.now();
+      }
+      if (progress && progress.calendar) { var c = {}; progress.calendar.forEach(function (x) { if (x && x.date) c[x.date] = x.status; }); b.cal = c; b.cat = Date.now(); }
+      U.store.set(nm(NB, k), b);
+      return b;
+    };
+    /** 바탕이 없거나 오래됨(기본 30분) */
+    T.stale = function (k, ms) { var b = T.base(k); ms = ms || 30 * 60000; return !b || !b.days || !b.cal || Date.now() - Math.min(b.lat || 0, b.cat || 0) > ms; };
+    T.stats = function (k) { return U.store.get(nm(NS, k), {}) || {}; };
+    T.dayStat = function (day) {
+      var ts = day.tasks || [], s = 0, l = 0, touched = false;
+      ts.forEach(function (t) {
+        if (t.status === 'skipped') s++; else if (t.status !== 'done' && t.status !== 'sent') l++;
+        if (t.status !== 'todo' || (t.steps || []).some(function (x) { return x.sub; })) touched = true;
+      });
+      return { d: day.local_date, n: ts.length, l: l, s: s, t: touched ? 1 : 0, r: day.skipped_at ? 1 : 0 };
+    };
+    /** 이 기기에서 연 세트(오늘·지난 날)의 문항 상태를 기억 */
+    T.note = function (k, day) {
+      if (!k || !day || !day.dayset_id || !day.tasks || !day.local_date) return;
+      var m = T.stats(k), x = T.dayStat(day), o = m[day.dayset_id];
+      if (o && ['d', 'n', 'l', 's', 't', 'r'].every(function (f) { return o[f] === x[f]; })) return;
+      x.at = Date.now(); m[day.dayset_id] = x;
+      var ks = Object.keys(m);
+      if (ks.length > 150) ks.sort(function (a, b) { return (m[a].at || 0) - (m[b].at || 0); }).slice(0, ks.length - 150).forEach(function (id) { delete m[id]; });
+      U.store.set(nm(NS, k), m);
+    };
+    /** cur = {id, date} 지금(오늘) 세트. → { rows: [{id, date, st: 'new'|'part', l, s}] 오래된 날 먼저, scan: [{id, date}] 문항을 아직 모르는 날 } · 바탕 없으면 null
+     *  손 안 댄 날은 그보다 앞에 손댄 날(또는 아직 모르는 날)이 있을 때만 (서버 backlog_ 와 같게: 처음 시작하기 전 날은 밀린 날이 아님) */
+    T.list = function (k, cur) {
+      var b = T.base(k); if (!b || !b.days || !cur || !cur.date) return null;
+      var cal = b.cal || {}, m = T.stats(k), all = [];
+      Object.keys(b.days).forEach(function (id) { var dt = b.days[id]; if (id !== cur.id && dt < cur.date) all.push({ id: id, date: dt }); });
+      all.sort(function (a, b2) { return a.date < b2.date ? -1 : a.date > b2.date ? 1 : 0; });
+      var rows = [], scan = [], seenTouch = false, seenUnk = false, from = minus(cur.date, TODO_WINDOW_DAYS);
+      all.forEach(function (r) {
+        var c = cal[r.date], x = m[r.id], st;
+        if (x && x.d === r.date) {
+          var l = x.l, s = x.s, fin = c === 'on_time' || c === 'late';
+          if (fin) l = 0;   // 다른 기기에서 끝냄 (건너뜀은 이 기기 값)
+          if (x.r && !x.t) st = 'rest';
+          else st = !l && !s ? 'done' : (x.t || fin || c === 'partial') ? 'part' : 'new';
+          r.l = l; r.s = s; r.known = 1;
+        } else if (c === 'skipped') st = 'new';
+        else if (c === 'partial') st = 'part';
+        else if (c === 'on_time' || c === 'late') st = 'check';
+        else if (c === 'rest') st = 'rest';
+        else st = 'unk';
+        r.st = st;
+        var inWin = r.date >= from;   // 창 밖 날은 '처음 시작한 날' 판단에만 씀 (목록·확인 호출 없음)
+        if (inWin && (st === 'check' || st === 'unk')) scan.push({ id: r.id, date: r.date });
+        if (inWin && st === 'new' && (seenTouch || seenUnk)) rows.push(r);
+        if (inWin && st === 'part') rows.push(r);
+        if (st === 'part' || st === 'done' || st === 'check') seenTouch = true;
+        if (st === 'unk') seenUnk = true;
+      });
+      return { rows: rows, scan: scan };
+    };
+    /** 남은 줄 한 줄 글: 'Not started' · '3 left · 2 skipped' · 'Started' */
+    T.meta = function (r) {
+      if (r.st === 'new') return U.tx('Not started', '아직 안 함', 2);
+      if (!r.known) return U.tx('Started', '하다 만 날', 2);
+      var a = [];
+      if (r.l) a.push(r.l + U.tx(' left', '개 남음', 2));
+      if (r.s) a.push(r.s + U.tx(' skipped', '개 건너뜀', 2));
+      return a.join(' · ');
+    };
+    /** 'YYYY-MM-DD' → 'Mon, Nov 23' (날짜만, 시간대 없음) */
+    T.day = function (ymd) {
+      try { var d = new Date(ymd + 'T12:00:00Z'); return U.tx(d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }), (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일', 2); }
+      catch (e) { return ymd; }
+    };
+    return T;
+  })();
   U.snap = (function () {
     var S = {}, mem = {}, MAX_AGE = 7 * 864e5, WAIT = 4000, EVERY = 20 * 60000;
     function url() { var c = window.HW_CONFIG || {}; return typeof c.SNAP_URL === 'string' ? c.SNAP_URL : ''; }

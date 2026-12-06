@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#F6F7FB">
 <link rel="manifest" href="manifest-me.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=20261204235359">
+<link rel="stylesheet" href="app.css?v=20261206051600">
 <style>
 /* T109 학생 허브: 링크 하나 → 오늘 과제 · 수업(화이트보드) · 단어 카드. 토큰은 app.css :root (앱 디자인 언어) */
 .hub { max-width: 480px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 20px 40px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -28,6 +28,9 @@
 .hub-t .hub-late { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.4; color: var(--warn); margin-top: 4px; }
 .hub-late i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
 .hub-tile.off { opacity: .55; pointer-events: none; }
+/* 12/06 남은 과제: 큰 칸 아래 작은 글자 링크 (오늘 것 하기 · 무엇부터) */
+.hub-alt { display: flex; flex-wrap: wrap; gap: 0 18px; margin: -4px 4px 0; font-size: 15px; }
+.hub-alt a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
 .hub-ic { flex: none; width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); }
 .hub-ic svg { width: 26px; height: 26px; }
 .hub-t { flex: 1; min-width: 0; }
@@ -55,8 +58,8 @@
 </head>
 <body>
 <div id="app" class="hub" aria-live="polite"></div>
-<script src="config.js?v=20261204235359"></script>
-<script src="ui.js?v=20261204235359"></script>
+<script src="config.js?v=20261206051600"></script>
+<script src="ui.js?v=20261206051600"></script>
 <script>
 (function () {
   'use strict';
@@ -134,17 +137,52 @@
       var day = dc.d.day;
       if (!day || !day.tasks || !day.tasks.length || day.waiting_review) return null;
       var left = day.tasks.filter(function (x) { return x.status === 'todo' || x.status === 'doing'; });
-      return { n_tasks: day.tasks.length, n_left: left.length, min_left: Math.round(left.reduce(function (a, x) { return a + (Number(x.est) || 0); }, 0)), rest: !!day.skipped_at,
+      return { n_tasks: day.tasks.length, n_left: left.length, n_skip: day.tasks.filter(function (x) { return x.status === 'skipped'; }).length, min_left: Math.round(left.reduce(function (a, x) { return a + (Number(x.est) || 0); }, 0)), rest: !!day.skipped_at,
         started: left.length < day.tasks.length || left.some(function (x) { return x.status === 'doing'; }) };
     } catch (e) { return null; }
+  }
+  /* 12/06 건너뛴 문항 수 (서버 허브 값은 건너뜀을 '끝'으로 셈): 이 기기 과제 저장본이 같은 날이면 그것으로 */
+  function skipCount(t) {
+    if (t.n_skip !== undefined) return t.n_skip;
+    try {
+      var dc = U && U.dayCache ? U.dayCache.get(k) : null, day = dc && dc.d.day;
+      if (!day || !day.tasks || day.local_date !== t.date || !(U.dayCache.usable ? U.dayCache.usable(dc) : false)) return 0;
+      return day.tasks.filter(function (x) { return x.status === 'skipped'; }).length;
+    } catch (e) { return 0; }
+  }
+  /* 12/06 남은 과제 (U.todo, ui.js): 지난 날 중 안 한 날·하다 만 날·건너뛴 문항이 있는 날, 오래된 날 먼저. 이 기기 과제 저장본(지금 세트)이 있을 때만 */
+  function todoNow() {
+    try {
+      if (!U || !U.todo) return null;
+      var dc = U.dayCache ? U.dayCache.get(k) : null;
+      if (!dc || !(U.dayCache.usable ? U.dayCache.usable(dc) : false)) return null;
+      return U.todo.list(k, { id: dc.d.day.dayset_id, date: dc.d.day.local_date });
+    } catch (e) { return null; }
+  }
+  var todoBusy = false;
+  function todoRefresh() {   // 바탕(날 목록·달력)이 없거나 30분 넘음 → 읽기 둘을 차례로 (서버에 겹치지 않게). 쓰기 없음
+    if (todoBusy || !U || !U.todo || !U.todo.stale(k)) return;
+    todoBusy = true;
+    call('student.progress').then(function (p) {
+      return call('student.lessons').then(function (l) { U.todo.setBase(k, l, p); if (lastHub) render(lastHub); });
+    }).then(function () { todoBusy = false; }, function () { todoBusy = false; });
   }
   function render(d) {
     lastHub = d;
     var t = d.today || {}, cd = curDay();
     if (cd) { cd.n_overdue = t.n_overdue; t = cd; }
-    var hw, st = '', extra = '', nOv = Number(t.n_overdue) || 0;
-    if (t.rest) hw = 'Day off today';
+    var hw, st = '', extra = '', nOv = Number(t.n_overdue) || 0, nSk = skipCount(t);
+    var hwHref = 'student.html?k=' + encodeURIComponent(k) + (PREVIEW ? '#preview' : ''), alt = '';
+    var td = todoNow(), first = td && td.rows[0];
+    if (first && !t.rest) {   // 12/06 밀려 있으면 큰 칸 = 가장 오래된 남은 날. 오늘 것은 작은 링크
+      hw = 'Start with ' + U.todo.day(first.date) + ' · ' + U.todo.meta(first); st = 'todo'; nOv = 0;
+      hwHref = 'student.html?k=' + encodeURIComponent(k) + '&day=' + encodeURIComponent(first.id) + (PREVIEW ? '#preview' : '');
+      alt = '<div class="hub-alt" data-act="hub-alt">' + (t.n_left || nSk ? '<a data-act="hub-today" href="' + esc('student.html?k=' + encodeURIComponent(k) + (PREVIEW ? '#preview' : '')) + '">Do today’s instead</a>' : '') +
+        '<a data-act="hub-todo" href="' + esc('student.html?k=' + encodeURIComponent(k) + '&todo=1' + (PREVIEW ? '#preview' : '')) + '">What to do first (' + td.rows.length + (td.rows.length === 1 ? ' day' : ' days') + ')</a></div>';
+    }
+    else if (t.rest) hw = 'Day off today';
     else if (!t.n_tasks) hw = 'Opens soon';
+    else if (!t.n_left && nSk) { hw = 'Skipped ' + nSk + ' · Do them now'; st = 'doing'; }   // 12/06 건너뛴 문항이 있으면 'All done' 아님
     else if (!t.n_left) { hw = 'All done today'; st = 'done'; }
     else {
       hw = t.n_left + (t.n_left === 1 ? ' task' : ' tasks') + (t.n_left < t.n_tasks ? ' left' : '') + ' · about ' + Math.max(1, t.min_left) + ' min';
@@ -161,7 +199,7 @@
     if (sp.hw_course_pct) spBits.push('Course ' + sp.hw_course_pct + '%');
     var strip = spBits.length ? '<div class="hub-strip" data-act="hub-progress-strip">' + esc(spBits.join(' · ')) + '</div>' : '';
     var html = '<h1>Hi, ' + esc(d.first_name || 'there') + '</h1>' + strip + '<div class="hub-tiles">' +
-      tile({ act: 'hub-homework', st: st, extra: extra, icon: 'book', title: 'Homework', meta: hw, href: 'student.html?k=' + encodeURIComponent(k) + (PREVIEW ? '#preview' : '') }) +
+      tile({ act: 'hub-homework', st: st, extra: extra, icon: 'book', title: 'Homework', meta: hw, href: hwHref }) + alt +
       (d.check ? tile({ act: 'hub-check', st: d.check.done ? 'done' : '', icon: 'check', title: 'Check',   // T087c 진단 칸 (과제와 따로, 하루 한 번 약 2분)
         meta: d.check.done ? 'Done today' : d.check.ready ? 'About ' + (d.check.min || 2) + ' min · words and grammar' : 'Next check tomorrow',
         href: d.check.ready || d.check.done ? 'check.html?k=' + encodeURIComponent(k) + (PREVIEW ? '#preview' : '') : '' }) : '') +
@@ -262,6 +300,7 @@
       pend--; slowStop(); hubOk = true;
       if (!drew || JSON.stringify(d) !== JSON.stringify(c.d)) render(d);
       put(HK, { at: Date.now(), d: d });
+      (pf || Promise.resolve()).then(todoRefresh);   // 12/06 남은 과제 바탕 (과제 값을 받은 뒤에)
     }, function (e) {
       pend--;
       var bad = e && e.server && /unknown key/.test(e.message);

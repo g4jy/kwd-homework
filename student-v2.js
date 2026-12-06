@@ -138,6 +138,13 @@
   var oldLoad = App.prototype.load;
   App.prototype.load = function (silent) {
     var self = this;
+    if (!this._qsDone) {   // 12/06 허브에서 바로: ?day=<세트 id> = 그 날 · ?todo=1 = 남은 과제 목록. 주소에서는 지움(새로 고침하면 오늘로)
+      this._qsDone = true;
+      var qd = U.qs('day'), qt = U.qs('todo') === '1';
+      if (qd && /^[A-Za-z0-9_-]{3,60}$/.test(qd) && !(U.PREVIEW && U.hs('t'))) { this.dayOverride = qd; this._fromTodo = qd; }
+      if (qt) this._wantTodo = true;
+      if (qd || qt) { try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])(day|todo)=[^&#]*/g, '$1').replace(/[?&]+$/, '').replace(/&&+/g, '&').replace(/\?&/, '?') + location.hash); } catch (e) { /* 그대로 */ } }
+    }
     if (!silent) { this.view = 'list'; if (!this.cached()) this.skeleton(); }   // T146a 저장본이 있으면 빈 칸 없이 바로 그림
     var p = oldLoad.call(this, true);
     return p && p.then ? p.then(function (r) { if (self.root.querySelector('[data-act="load-error"]')) self.renderError(self._lastErr); return r; }) : p;
@@ -157,6 +164,9 @@
   App.prototype.render = function () {
     U.camHint = L.camHint;   // T108e 카메라 안내도 설정 언어 하나
     if (!this.data.student.consent_at) { this.root.innerHTML = ''; return this.renderIntro(); }
+    if (this.day && U.todo) U.todo.note(this.key, this.day);   // 12/06 이 세트의 남은·건너뛴 문항 수 (남은 과제 목록)
+    if (this._wantTodo) { this._wantTodo = false; this.view = 'todo'; }
+    if (this.view === 'todo') return this.renderTodo();
     if (this.view === 'nextwait' && this._nextBusy) return this.root.querySelector('[data-act="next-loading"]') ? null : this.waitNext();   // 11/23 다음 과제 받는 중에는 다른 다시 그리기가 화면을 덮지 않음
     if (this.view === 'task' && this.task(this.cur)) return this.renderTask();
     if (this.view === 'progress' && this._prog) return this.drawProgress(this._prog);
@@ -208,9 +218,10 @@
     var tasks = this.day.tasks;
     return GORDER.map(function (g) {
       var ts = tasks.filter(function (t) { return grpOf(t) === g; });
-      return { g: g, ts: ts, n: ts.filter(finished).length };
+      return { g: g, ts: ts, n: ts.filter(finished).length, r: ts.filter(realDone).length };   // 12/06 n = 넘어가기용(건너뜀 포함) · r = 정말 한 것(건너뜀 뺌)
     }).filter(function (x) { return x.ts.length; });
   };
+  function realDone(t) { return t.status === 'sent' || t.status === 'done'; }   // 12/06 건너뜀은 '끝'으로 세지 않음 (숫자·'다 했어요'에만. 다음 문항 고르기는 finished 그대로)
   /* 11/26 (선생님) "과거에 한두 개라도 했다면 오늘은 새로운 과제. 하다 만 과제는 먼저 할지, 오늘 것 끝낸 다음에 할지 고르게."
    * 날짜 넘기기는 클라우드(cloud/hw/od_advance.py, 한 시간마다)가 함. 여기는 묻기만:
    *  - 하다 만 세트 목록 = 수시 갱신 학생은 학생 사본 파일의 left(cloud/hw/snap_fill.py), 매일 학생은 서버 backlog 중 손댄 날(LEFT_DAILY 켰을 때).
@@ -292,15 +303,21 @@
       if (fb) foot.appendChild(B(L.finishOld, 'pri', function () { self.dayOverride = fb.dayset_id; self.load(true); }, { 'data-act': 'fallback' }));
       return this.shell(top, day.waiting_review ? state('clock', L.wait, 'waiting-review') : state('inbox', L.empty, 'empty-day'), foot);
     }
-    var gs = this.groups(), doneG = gs.filter(function (x) { return x.n === x.ts.length; }).length;
+    var gs = this.groups(), doneG = gs.filter(function (x) { return x.r === x.ts.length; }).length;
+    var skipTs = [], earlier = this.todoRows();
+    gs.forEach(function (x) { x.ts.forEach(function (t) { if (t.status === 'skipped') skipTs.push(t); }); });
     var scr = el('section', { class: 'screen' });
     this.leftLoad();
     var ask = this.leftAsk(); if (ask) scr.appendChild(ask);
-    if (this.dayOverride && gs.length && doneG === gs.length) leftMark(this.dayOverride);   // 하다 만 세트를 끝냄 → 다시 안 물음
+    if (this.dayOverride && gs.length && gs.every(function (x) { return x.n === x.ts.length; })) leftMark(this.dayOverride);   // (건너뜀 포함 '끝' = 예전 그대로)   // 하다 만 세트를 끝냄 → 다시 안 물음
     scr.appendChild(el('div', { class: 'hero2', 'data-act': 'hero' },
       el('div', { class: 'hero-n', 'aria-label': doneG + ' / ' + gs.length }, String(doneG), el('small', {}, ' / ' + gs.length)), prog(gs.length ? doneG / gs.length : 0),
       day.waiting_review ? el('p', { class: 'hint1', style: { textAlign: 'left' }, 'data-act': 'waiting-review' }, L.waitShort) : null,
-      startedNote(day, d.student && d.student.tz)));
+      startedNote(day, d.student && d.student.tz),
+      skipTs.length ? el('button', { class: 'linkbtn', type: 'button', 'data-act': 'skip-redo-all', 'data-n': String(skipTs.length), onclick: function () { var t = skipTs[0]; self.unskipTask(t); self.goTask(t.task_id); } },
+        U.tx('Skipped ' + skipTs.length + ' · Do them now', '건너뜀 ' + skipTs.length + '개 · 지금 하기', 2)) : null,
+      earlier.length ? el('button', { class: 'linkbtn', type: 'button', 'data-act': 'todo-link', 'data-n': String(earlier.length), onclick: function () { self.openTodo(); } },
+        U.tx('Earlier homework: ' + earlier.length + (earlier.length === 1 ? ' day' : ' days') + ' · What to do first', '지난 과제 ' + earlier.length + '일 · 무엇부터 할까요', 2)) : null));
     if (!this.dayOverride) {
       var snFb = fbSeen(), unreadPrev = (d.previous || []).filter(function (p) { return p.feedback && !snFb[pKey(p)]; });
       if (unreadPrev.length) {
@@ -319,14 +336,14 @@
     var list = el('div', { class: 'list', id: 'taskList' });
     if (this._openG && !gs.some(function (x) { return x.g === self._openG; })) this._openG = null;
     gs.filter(function (x) { return x.n < x.ts.length; }).concat(gs.filter(function (x) { return x.n === x.ts.length; })).forEach(function (x) {
-      var all = x.n === x.ts.length, open = self._openG === x.g, pid = 'sub-' + x.g;
+      var all = x.r === x.ts.length, open = self._openG === x.g, pid = 'sub-' + x.g;
       var sub = el('div', { class: 'sub' + (open ? ' open' : ''), id: pid, 'data-act': 'group-body', 'data-group': x.g },
         el('div', { class: 'sub-in' }, x.ts.map(function (t) { return self.subRow(t); })));
       var row = el('button', { class: 'row-card' + (all ? ' done' : ''), type: 'button', 'data-group': x.g, 'data-act': 'group', 'aria-expanded': String(open), 'aria-controls': pid,
         onclick: function () { self.toggleGroup(x.g); } },
         el('span', { class: 'ic' }, ic(GI[x.g] || 'lines')), el('span', { class: 't' }, L.g[x.g] || x.g),
         self.sendBadge(x.ts.map(function (t) { return t.task_id; })),
-        all ? el('span', { class: 'chk', 'aria-label': L.done }, ic('check')) : el('span', { class: 'n' }, x.n + '/' + x.ts.length),
+        all ? el('span', { class: 'chk', 'aria-label': L.done }, ic('check')) : el('span', { class: 'n' }, x.r + '/' + x.ts.length),
         el('span', { class: 'chev' }, ic('chev')));
       list.appendChild(el('div', { class: 'grp' + (open ? ' open' : '') }, row, sub));
     });
@@ -334,7 +351,10 @@
     if (gs.some(function (x) { return x.n < x.ts.length; }) && (doneG || day.tasks.some(function (t) { return t.steps.some(function (x) { return x.sub; }); }) || (this.box.mem || []).length || this.box.state().nl)) scr.appendChild(this.saveNode());   // T146zf 학생 'I hope it went through' → 저장 상태를 늘 한 줄로
     var nextG = gs.filter(function (x) { return x.n < x.ts.length; })[0];
     if (nextG) foot.appendChild(B(L.go, 'pri', function () { self.goGroup(nextG.g); }, { 'data-act': 'continue' }));
-    else { scr.insertBefore(this.saveNode(), scr.firstChild); scr.appendChild(el('p', { class: 'hint1', 'data-act': 'all-done' }, L.allDone)); scr.appendChild(this.endCard()); this.moreButtons(foot); }   // T146zx 끝 화면 맨 위 = 보내는 중 / Done ✓
+    else {   // 12/06 건너뛴 문항·지난 날 남은 과제가 있으면 'All done' 이라고 하지 않음
+      var endT = skipTs.length ? U.tx('Finished for now', '일단 끝', 2) : earlier.length ? U.tx('This day is done', '이날 과제 끝', 2) : L.allDone;
+      scr.insertBefore(this.saveNode(), scr.firstChild); scr.appendChild(el('p', { class: 'hint1', 'data-act': 'all-done', 'data-left': skipTs.length || earlier.length ? '1' : '0' }, endT)); scr.appendChild(this.endCard(skipTs.length, earlier.length)); this.moreButtons(foot);
+    }   // T146zx 끝 화면 맨 위 = 보내는 중 / Done ✓
     U.activeDay(day.dayset_id);   // T146q A4 이 세트를 보고 있는 시간
     if (U.activeKind) U.activeKind('');
     return this.shell(top, scr, foot);
@@ -405,12 +425,12 @@
     Object.keys(mine).forEach(function (q) { if (q === 'amount' || q === 'difficulty') pl[q] = mine[q]; });
     U.call('student.day_end', pl).then(function () { U.toast(U.tx('Thanks! Dongjae will see this.', '고마워요! 선생님이 볼게요.', 1), 1500); }, function (e) { U.toast(e.message); });
   }
-  App.prototype.endCard = function () {
+  App.prototype.endCard = function (nSkip, nEarlier) {
     var self = this, day = this.day, id = day.dayset_id, mine = U.store.get('hw_end_' + id, null) || (!this.dayOverride && (this.data || {}).day_end) || {};
     var sec = U.activeSec(id), min = Math.max(1, Math.round(sec / 60));
     var box = el('section', { class: 'endcard', 'data-act': 'end-card' },
       el('div', { class: 'big-ok' }, ic('check')),
-      el('p', { class: 'end-t' }, U.tx('All done for this day!', '이날 과제를 다 했어요!', 1)),
+      el('p', { class: 'end-t', 'data-act': 'end-title' }, nSkip ? U.tx('Good work today', '오늘 수고했어요', 1) : nEarlier ? U.tx('This day is done!', '이날 과제를 끝냈어요!', 1) : U.tx('All done for this day!', '이날 과제를 다 했어요!', 1)),
       sec >= 30 ? el('p', { class: 'end-min', 'data-act': 'active-min', 'data-sec': String(sec) }, U.tx('You studied ' + min + ' min on this screen', '이 화면에서 ' + min + '분 공부했어요', 1)) : null);
     END_Q().forEach(function (q) {
       var row = el('div', { class: 'end-row', role: 'group', 'aria-label': q[1], 'data-q': q[0] });
@@ -443,6 +463,14 @@
     var self = this, d = this.data || {};
     this._blDone = this._blDone || {};
     if (this.dayOverride) this._blDone[this.dayOverride] = 1;
+    // 12/06 남은 과제(오래된 날 먼저)가 있으면 큰 단추 = 그다음 날. 다른 길(오늘 과제·다음 과제 받기)은 작은 단추로
+    var tl = this.todoRows();
+    if (tl.length) {
+      foot.appendChild(B(U.tx('Next: ' + U.todo.day(tl[0].date), '다음: ' + U.todo.day(tl[0].date), 1), 'pri', function () { self._fromTodo = tl[0].id; self.goDay(tl[0].id); }, { 'data-act': 'todo-next', 'data-date': tl[0].date }));
+      if (this.dayOverride) foot.appendChild(B(U.tx('Go to today’s homework', '오늘 과제 하러 가기', 1), 'ghost', function () { self._fromLeft = null; self._fromTodo = null; self.dayOverride = null; self.view = 'list'; self.skeleton(); self.load(true); window.scrollTo(0, 0); }, { 'data-act': 'todo-today' }));
+      else if (d.schedule_mode === 'on_demand' && d.next_set) { var nb3 = B(U.tx('Get next homework', '다음 과제 받기', 1), 'ghost', function () { nb3.disabled = true; self.nextSet(); }, { 'data-act': 'next-set' }); foot.appendChild(nb3); }
+      return;
+    }
     if (this.dayOverride && this._fromLeft === this.dayOverride) {   // 11/26 하다 만 세트를 먼저 끝냄 → 오늘 과제로
       foot.appendChild(B(U.tx('Go to today’s homework', '오늘 과제 하러 가기', 1), 'pri', function () { self._fromLeft = null; self.dayOverride = null; self.view = 'list'; self.skeleton(); self.load(true); window.scrollTo(0, 0); }, { 'data-act': 'left-back' }));
       return;
@@ -1115,6 +1143,69 @@
     return stage;
   };
 
+  /* ---------- 12/06 남은 과제 목록 (What to do first): 오래된 날 먼저, 한 줄 = 한 날, 누르면 그 날 ----------
+   * 날 목록·상태는 U.todo (ui.js). 지금 세트 앞 14일(U.todo.WINDOW_DAYS) 안의 날만. 달력이 '다 함'이라고만 한 날(건너뛴 문항은 모름)은
+   * 이 화면을 열었을 때만 한 날씩 차례로 student.history(읽기)로 확인하고 이 기기에 기억 (다음부터는 다시 안 물음) */
+  App.prototype.todoCur = function () { var dd = (this.data || {}).day; return dd && dd.dayset_id ? { id: dd.dayset_id, date: dd.local_date } : null; };
+  App.prototype.todoRows = function () {
+    if (!U.todo || U.PREVIEW && U.hs('t')) return [];
+    var self = this, x = U.todo.list(this.key, this.todoCur());
+    return x ? x.rows.filter(function (r) { return !self.day || r.id !== self.day.dayset_id; }) : [];
+  };
+  App.prototype.openTodo = function () { this._back = this.view; this.view = 'todo'; this.open = null; this.render(); window.scrollTo(0, 0); };
+  App.prototype.todoFetch = function () {   // 바탕(lessons·progress)이 없거나 30분 넘음 → 다시 받음 (읽기 둘)
+    var self = this;
+    if (this._todoBase) return this._todoBase;
+    var p = this._todoBase = Promise.all([U.call('student.progress', { key: this.key }, true), U.call('student.lessons', { key: this.key }, true)]).then(function (r) {
+      U.todo.setBase(self.key, r[1], r[0]); return true;
+    }, function () { return false; });
+    p.then(function () { setTimeout(function () { if (self._todoBase === p) self._todoBase = null; }, 60000); });
+    return p;
+  };
+  App.prototype.todoScan = function () {   // 한 날씩 (서버에 동시에 여러 개 보내지 않음)
+    var self = this, cur = this.todoCur();
+    if (this._scanning || !cur) return;
+    var x = U.todo.list(this.key, cur), q = x ? x.scan.slice(0, 20) : [];   // 창(14일) 안 날만
+    if (!q.length) return;
+    this._scanning = { n: 0, of: q.length };
+    var step = function () {
+      var it = q.shift();
+      if (!it || self.view !== 'todo') { self._scanning = null; if (self.view === 'todo') self.renderTodo(); return; }
+      U.call('student.history', { key: self.key, dayset_id: it.id }, true).then(function (h) { if (h && h.day) U.todo.note(self.key, h.day); }, function () { q = []; })
+        .then(function () { if (self._scanning) self._scanning.n++; if (self.view === 'todo') self.renderTodo(); step(); });
+    };
+    step();
+  };
+  App.prototype.renderTodo = function () {
+    var self = this, cur = this.todoCur();
+    this.view = 'todo';
+    var back = function () { self.view = self._back === 'progress' && self._prog ? 'progress' : 'list'; self._back = null; self.render(); window.scrollTo(0, 0); };
+    var top = el('header', { class: 'bar-top back' }, iconBtn('back', L.back, back, { 'data-act': 'todo-back' }), el('h1', {}, U.tx('What to do first', '무엇부터 할까요', 2)));
+    var scr = el('section', { class: 'screen', 'data-act': 'todo' });
+    var x = cur ? U.todo.list(this.key, cur) : null;
+    if (!x || U.todo.stale(this.key)) {
+      this.todoFetch().then(function (ok) { if (self.view !== 'todo') return; if (ok && !U.todo.stale(self.key)) self.renderTodo(); else if (!U.todo.list(self.key, self.todoCur())) self.shell(top, state('wifi', L.err, 'load-error'), el('footer', { class: 'foot' }, B(L.retry, 'pri', function () { self._todoBase = null; self.renderTodo(); }, { 'data-act': 'retry' }))); });
+      if (!x) return this.shell(top, el('section', { class: 'screen', 'aria-busy': 'true', 'data-act': 'loading' }, el('div', { class: 'skel' }), el('div', { class: 'skel' }), el('div', { class: 'skel' })), null);
+    }
+    var rows = x.rows.filter(function (r) { return r.id !== (cur && cur.id); });
+    if (rows.length) {
+      scr.appendChild(el('p', { class: 'hint1', style: { textAlign: 'left' }, 'data-act': 'todo-note' }, U.tx('Oldest first. Tap a day to open it.', '오래된 날부터예요. 날을 누르면 열려요.', 3)));
+      var cap = this._todoAll ? rows.length : 7, more = rows.length - cap;   // 12/06 한 화면에 7줄까지, 나머지는 작은 링크
+      scr.appendChild(el('div', { class: 'list', 'data-act': 'todo-list' }, rows.slice(0, cap).map(function (r) {
+        return el('button', { class: 'row-card', type: 'button', 'data-act': 'todo-day', 'data-id': r.id, 'data-date': r.date, 'data-st': r.st, onclick: function () { self._fromTodo = r.id; self.goDay(r.id); } },
+          el('span', { class: 't' }, U.todo.day(r.date)), el('span', { class: 'n' }, U.todo.meta(r)), el('span', { class: 'chev' }, ic('chev')));
+      })));
+      if (more > 0) scr.appendChild(el('button', { class: 'linkbtn', type: 'button', 'data-act': 'todo-more', 'data-n': String(more), onclick: function () { self._todoAll = true; self.renderTodo(); } }, U.tx('Show ' + more + ' more', more + '개 더 보기', 2)));
+    }
+    var sc = this._scanning, left = x.scan.length;
+    if (sc || left) scr.appendChild(el('p', { class: 'hint1', 'data-act': 'todo-scan', role: 'status' }, U.tx('Checking earlier days for skipped questions… ', '지난 날에 건너뛴 문항이 있는지 보는 중… ', 3) + (sc ? sc.n + ' / ' + sc.of : '')));
+    else if (!rows.length) scr.appendChild(state('check', U.tx('Nothing left from earlier days.', '지난 날에 남은 과제가 없어요.', 2), 'todo-empty'));
+    var foot = el('footer', { class: 'foot' });
+    if (rows.length) foot.appendChild(B(U.tx('Start with ' + U.todo.day(rows[0].date), U.todo.day(rows[0].date) + ' 것부터', 1), 'pri', function () { self._fromTodo = rows[0].id; self.goDay(rows[0].id); }, { 'data-act': 'todo-start' }));
+    this.shell(top, scr, foot);
+    if (left && !sc) this.todoScan();
+  };
+
   /* ---------- ③ 진척: 숫자 3개 + 막대 1개 + 접힌 행 2개 ---------- */
   App.prototype.renderProgress = function () {
     var self = this;
@@ -1122,9 +1213,18 @@
     var top = el('header', { class: 'bar-top back' }, iconBtn('back', L.back, function () { self.view = 'list'; self._prog = null; self.render(); }, { 'data-act': 'close' }), el('h1', {}, L.prog));
     this.shell(top, el('section', { class: 'screen', 'aria-busy': 'true', 'data-act': 'loading' }, el('div', { class: 'skel', style: { minHeight: '96px' } }), el('div', { class: 'skel', style: { minHeight: '200px' } }), el('div', { class: 'skel' })));
     var slow = U.slowWatch(this.root, function () { self.renderProgress(); });   // T117
-    Promise.all([U.call('student.progress', { key: this.key }), U.call('student.lessons', { key: this.key }).catch(function () { return null; })]).then(function (r) {
-      slow(); if (self.view !== 'progress') return; var p = r[0]; p.lessons = r[1]; self._prog = p; self.drawProgress(p); },
-      function () { slow(); if (self.view !== 'progress') return; self.shell(top, state('wifi', L.err, 'load-error'), el('footer', { class: 'foot' }, B(L.retry, 'pri', function () { self.renderProgress(); }, { 'data-act': 'retry' }))); });
+    // 12/06 두 호출을 다 기다리지 않음: 진척(student.progress)이 오면 바로 그리고, 단원(student.lessons)은 오는 대로 채움
+    var gen = this._progGen = (this._progGen || 0) + 1, ls, lsDone = false;
+    var lp = U.call('student.lessons', { key: this.key }).then(function (x) { return x; }, function () { return null; });
+    lp.then(function (x) {
+      ls = x; lsDone = true; if (x && U.todo) U.todo.setBase(self.key, x, null);
+      if (gen === self._progGen && self._prog) { self._prog.lessons = x; if (self.view === 'progress') self.drawProgress(self._prog); }
+    });
+    U.call('student.progress', { key: this.key }).then(function (p) {
+      slow(); if (gen !== self._progGen || self.view !== 'progress') return;
+      if (U.todo) U.todo.setBase(self.key, null, p);
+      p.lessons = lsDone ? ls : undefined; self._prog = p; self.drawProgress(p); },
+      function () { slow(); if (gen !== self._progGen || self.view !== 'progress') return; self.shell(top, state('wifi', L.err, 'load-error'), el('footer', { class: 'foot' }, B(L.retry, 'pri', function () { self.renderProgress(); }, { 'data-act': 'retry' }))); });
   };
   App.prototype.drawProgress = function (p) {
     var self = this, DONE = { on_time: 1, late: 1, partial: 1 };
@@ -1134,18 +1234,19 @@
     var thisWeek = cnt.length ? cnt[cnt.length - 1] : 0;
     var top = el('header', { class: 'bar-top back' }, iconBtn('back', L.back, function () { self.view = 'list'; self._prog = null; self.render(); }, { 'data-act': 'close' }), el('h1', {}, L.prog));
     var scr = el('section', { class: 'screen', 'data-act': 'progress' });
-    var LsPre = p.lessons || { units: [], reviews: [] }, doneUnitsN = (LsPre.units || []).filter(function (u) { return u.total && u.done >= u.total; }).length;
+    var lsWait = p.lessons === undefined, LsPre = p.lessons || { units: [], reviews: [] }, doneUnitsN = (LsPre.units || []).filter(function (u) { return u.total && u.done >= u.total; }).length;
     var maxUnitN = (LsPre.units || []).reduce(function (m, u) { return Math.max(m, Number(umeta(u).n || u.n || 0)); }, 0);
     var curUnitN = Math.max(doneUnitsN, maxUnitN), totalUnits = 261;
     var coursePct = Math.min(100, Math.round((curUnitN / totalUnits) * 100));
     var knownW = Number(p.words_known || 0), nextWordGoal = knownW < 50 ? 50 : knownW < 150 ? 150 : knownW < 300 ? 300 : Math.ceil((knownW + 1) / 200) * 200;
     var wordToGo = Math.max(1, nextWordGoal - knownW);
-    if (U.syncSharedProgress) U.syncSharedProgress({ hw_streak: p.streak || 0, hw_words_known: knownW, hw_units_done: curUnitN, hw_course_pct: coursePct, hw_week_days: thisWeek });
+    if (U.syncSharedProgress && !lsWait) U.syncSharedProgress({ hw_streak: p.streak || 0, hw_words_known: knownW, hw_units_done: curUnitN, hw_course_pct: coursePct, hw_week_days: thisWeek });
     var sharedP = U.readSharedProgress ? U.readSharedProgress() : {};
     var crossBits = [];
     if (sharedP.fc_known) crossBits.push(U.tx('Word cards mastered: ', '단어장 외운 단어: ') + sharedP.fc_known);
     if (sharedP.fc_pct) crossBits.push(U.tx('Path: ', '코스 진행률: ') + sharedP.fc_pct + '%');
-    scr.appendChild(el('div', { class: 'card2 goal-card', 'data-act': 'p-goal-card' },
+    if (lsWait) scr.appendChild(el('div', { class: 'skel', style: { minHeight: '112px' }, 'data-act': 'p-goal-wait' }));
+    else scr.appendChild(el('div', { class: 'card2 goal-card', 'data-act': 'p-goal-card' },
       el('div', { class: 'goal-head' },
         el('b', {}, U.tx('Course progress · Korean Lv.1–500', '전체 한국어 과정 진도 (261단원)')),
         el('span', { class: 'goal-pct', 'data-act': 'p-course-pct' }, coursePct + '%')),
@@ -1162,22 +1263,24 @@
       el('div', { class: 'bars', 'aria-hidden': 'true', 'data-act': 'p-bars' }, cnt.map(function (n, k) { return el('i', { class: k === cnt.length - 1 ? 'on' : '', style: { height: Math.max(4, Math.round(n / 7 * 100)) + '%' } }); })),
       el('p', { class: 'cap', style: { marginTop: '10px' } }, L.weeks)));
     var mk = this.data.marks || [];
-    function fold(label, n, body, act) {
-      var open = false, box = el('div', { class: 'fold', hidden: true, 'data-act': act + '-body' }, body);
-      var row = el('button', { class: 'row-card', type: 'button', 'aria-expanded': 'false', 'data-act': act, onclick: function () { open = !open; if (open) box.removeAttribute('hidden'); else box.setAttribute('hidden', ''); row.setAttribute('aria-expanded', String(open)); } },
+    function fold(label, n, body, act, open0) {
+      var open = !!open0, box = el('div', { class: 'fold', hidden: open ? null : true, 'data-act': act + '-body' }, body);
+      var row = el('button', { class: 'row-card', type: 'button', 'aria-expanded': String(open), 'data-act': act, onclick: function () { open = !open; if (open) box.removeAttribute('hidden'); else box.setAttribute('hidden', ''); row.setAttribute('aria-expanded', String(open)); } },
         el('span', { class: 't' }, label), n !== null ? el('span', { class: 'n' }, String(n)) : null, el('span', { class: 'chev' }, ic('chev')));
       return [row, box];
     }
     var qBody = mk.length ? mk.map(function (m) { return el('div', {}, el('b', { lang: 'ko' }, m.text), ' · ', m.status === 'approved' ? '✓' : m.status === 'dismissed' ? '✓' : '…'); }) : [el('div', { class: 'cap' }, L.noneYet)];
     // T146j 단원: 단원마다 한 줄(여러 날이어도) + 수업 복습 따로 한 줄. 누르면 단원 상세
-    var Ls = p.lessons || { units: [], reviews: [] }, items = Ls.units.map(function (u) { return { u: u }; }).concat(Ls.reviews.map(function (r) { return { r: r }; }))
-      .sort(function (a, b) { var x = (a.u || a.r).last, y = (b.u || b.r).last; return x < y ? 1 : x > y ? -1 : 0; });
+    // 12/06 단원은 단원 번호 순(1과 → 2과 …), 수업 복습은 그 뒤에 최근 것부터
+    var Ls = p.lessons || { units: [], reviews: [] }, uN = function (u) { return Number(umeta(u).n || u.n || 0); };
+    var items = (Ls.units || []).slice().sort(function (a, b) { return uN(a) - uN(b); }).map(function (u) { return { u: u }; })
+      .concat((Ls.reviews || []).slice().sort(function (a, b) { return a.lesson_date < b.lesson_date ? 1 : a.lesson_date > b.lesson_date ? -1 : 0; }).map(function (r) { return { r: r }; }));
     var uBody = items.length ? items.map(function (x) {
       var o = x.u || x.r, r = o.total ? o.done / o.total : 0;
       return el('button', { class: 'ls-row', type: 'button', 'data-act': 'lesson', 'data-unit': x.u ? x.u.unit_id : 'review-' + x.r.lesson_date, onclick: function () { self.renderLesson(x); } },
         el('span', { class: 'ls-t' }, x.u ? unitLabel(x.u) : reviewLabel(x.r)), el('span', { class: 'prog' }, el('i', { style: { width: Math.round(r * 100) + '%' } })), el('span', { class: 'cap' }, o.done + '/' + o.total));
-    }) : [el('div', { class: 'cap' }, L.noneYet)];
-    scr.appendChild(el('div', { class: 'list' }, fold(L.qs, mk.length, qBody, 'p-questions'), fold(L.ls, items.length, uBody, 'p-lessons')));
+    }) : [el('div', { class: 'cap', 'data-act': lsWait ? 'p-lessons-wait' : null }, lsWait ? U.tx('Loading…', '불러오는 중…', 2) : L.noneYet)];
+    scr.appendChild(el('div', { class: 'list' }, fold(L.qs, mk.length, qBody, 'p-questions'), fold(L.ls, lsWait ? null : items.length, uBody, 'p-lessons', true)));
     return this.shell(top, scr, null);
   };
 
@@ -1194,6 +1297,75 @@
       mdy(r.lesson_date) + ' 수업 복습 · ' + (us.length ? us.join(', ') + '과 단어' : '여러 단원 단어'), 2);
   }
   var FLASH_BASE = 'https://g4jy.github.io/kwd-app-preview/';   // T146q = 서버 FLASHCARD_URL_DEFAULT
+  /** 12/06 허브 저장본(me.html hw_hub_<키>)의 단어 카드 주소에서 학생 표 m 과 앱 주소 → {m, base} 또는 null */
+  function flashMark(key) {
+    try {
+      var h = U.store.get('hw_hub_' + String(key).slice(0, 80), null), u = h && h.d && h.d.flashcard_url ? String(h.d.flashcard_url) : '';
+      var mm = /[?&]m=([a-z0-9]{8,40})(?=&|#|$)/.exec(u);
+      return mm ? { m: mm[1], base: /^https:\/\//.test(u) ? u.split(/[?#]/)[0] : FLASH_BASE } : null;
+    } catch (e) { return null; }
+  }
+  function flashHref(key, sets) { var f = flashMark(key); return (f ? f.base : FLASH_BASE) + '?sets=' + encodeURIComponent(sets.join(',')) + (f ? '&m=' + f.m : ''); }
+  /** 12/06 과제 하나 → 단원 열쇠 (서버 lessonKeyOf_ 와 같은 규칙: 화면이 받는 문항 값만으로) */
+  function unitKeyOf(t) {
+    var tid = String(t.task_id || ''), iid = String(t.item_id || ''), u = String(t.unit_id || '');
+    if (/^cw_/.test(tid) || /^ls_/.test(tid) || t.part === 'feedback' || /(^|:)(FB-|MYFB)/.test(iid)) return 'review';
+    var mm = u.match(/^KWD-U(\d{3})/) || iid.match(/KWD-U(\d{3})/) || iid.match(/(?:^|:)C(\d{3})-/);
+    if (!mm && t.type === 'cards') {
+      var cnt = {}; (t.cards || []).forEach(function (c) { var k = String(c.unit_id || '').match(/^KWD-U(\d{3})/); if (k) cnt[k[1]] = (cnt[k[1]] || 0) + 1; });
+      var best = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0]; if (best) mm = [0, best];
+    }
+    return mm ? 'KWD-U' + mm[1] : 'review';
+  }
+  /** 12/06 그 날 세트 하나 (이번 열기에 받은 것은 다시 안 받음) */
+  App.prototype.dayObj = function (id) {
+    var self = this, cur = (this.data || {}).day;
+    if (cur && cur.dayset_id === id && !this.dayOverride && this.day) return Promise.resolve(this.day);
+    this._dayMem = this._dayMem || {};
+    if (this._dayMem[id]) return Promise.resolve(this._dayMem[id]);
+    return U.call('student.history', { key: this.key, dayset_id: id }, true).then(function (h) { if (h && h.day) { self._dayMem[id] = h.day; if (U.todo) U.todo.note(self.key, h.day); } return h && h.day; });
+  };
+  /** 12/06 받은 세트로 그 날 목록을 바로 그림 (goDay 처럼 서버를 두 번 더 부르지 않음). g = 펼칠 묶음 */
+  App.prototype.openDayObj = function (id, day, g, tid) {
+    var cur = (this.data || {}).day;
+    this.open = null; this.view = 'list'; this._openG = g || null; this._posDone = true;
+    this.dayOverride = cur && cur.dayset_id === id ? null : id;
+    if (this.day !== day) { this.day = day; if (this.overlayOutbox) this.overlayOutbox(); }
+    if (tid && this.task(tid)) return this.goTask(tid);
+    this.render(); window.scrollTo(0, 0);
+  };
+  App.prototype.practiceUnit = function (x, btn) {
+    var self = this, o = x.u || x.r, want = x.u ? x.u.unit_id : 'review', label = btn ? btn.textContent : '';
+    var dl = (o.days || []).slice().sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }), got = [];
+    if (btn) { btn.disabled = true; btn.textContent = U.tx('Opening…', '여는 중…', 1); }
+    var undo = function () { if (btn) { btn.disabled = false; btn.textContent = label; } };
+    (function next(i) {
+      if (i >= dl.length) { undo(); return self.renderUnitTasks(x, got); }
+      self.dayObj(dl[i][1]).then(function (day) {
+        if (self.view !== 'lesson') return undo();
+        var mine = day ? day.tasks.filter(function (t) { return unitKeyOf(t) === want; }) : [];
+        mine.forEach(function (t) { got.push({ id: dl[i][1], date: dl[i][0], day: day, t: t }); });
+        var left = mine.filter(function (t) { return !realDone(t); })[0];
+        if (left) { undo(); self._fromTodo = dl[i][1]; return self.openDayObj(dl[i][1], day, grpOf(left)); }
+        next(i + 1);
+      }, function () { undo(); U.toast(L.err); });
+    })(0);
+  };
+  /** 12/06 단원을 다 했을 때: 'All done' 한 줄 대신 이 단원 문항 목록 + 'Do again' */
+  App.prototype.renderUnitTasks = function (x, got) {
+    var self = this;
+    this.view = 'unittasks';
+    var top = el('header', { class: 'bar-top back' }, iconBtn('back', L.back, function () { self.renderLesson(x); }, { 'data-act': 'unit-tasks-back' }), el('h1', {}, L.ls));
+    var scr = el('section', { class: 'screen', 'data-act': 'unit-tasks' });
+    scr.appendChild(el('p', { class: 'hint1', style: { textAlign: 'left' } }, U.tx('You did every question in this unit.', '이 단원 문항을 다 했어요.', 2)));
+    scr.appendChild(el('div', { class: 'list' }, got.map(function (g) {
+      var it = itemText(g.t);
+      return el('button', { class: 'sub-row done', type: 'button', 'data-act': 'unit-task', 'data-date': g.date, onclick: function () { self.openDayObj(g.id, g.day, grpOf(g.t), g.t.task_id); } },
+        el('span', { class: 't', lang: it.lang }, it.s || (L.g[grpOf(g.t)] || '')), el('span', { class: 'n' }, mdy(g.date)));
+    })));
+    if (got.length) scr.appendChild(el('button', { class: 'linkbtn', type: 'button', 'data-act': 'unit-again', onclick: function () { var g = got[0]; self.openDayObj(g.id, g.day, grpOf(g.t), g.t.task_id); } }, U.tx('Do again', '다시 하기', 1)));
+    return this.shell(top, scr, null);
+  };
   /** 단원 상세: 이름 · 진행(끝낸 문항/전체) · 문형 · 배울 단어 · 예문 · 그 날 과제로 가기 */
   App.prototype.renderLesson = function (x) {
     var self = this, o = x.u || x.r, m = x.u ? umeta(x.u) : {};
@@ -1214,10 +1386,17 @@
     })));
     // T146q (선생님 A11) 이 단원 공부하기: 앱 단어 카드(그 단원 K세트, 링크 꼴은 앱 T155 와 맞춤 [기본안]) · 연습 = 이 단원 과제 날 중 오늘까지 가장 최근 날
     var study = el('div', { class: 'ls-study', 'data-act': 'lesson-study' });
-    if ((m.k || []).length) study.appendChild(el('a', { class: 'btn pri', href: FLASH_BASE + '?sets=' + encodeURIComponent(m.k.join(',')), target: '_blank', rel: 'noopener', 'data-act': 'lesson-flash' }, U.tx('Study these words with flashcards', '이 단원 단어 카드로 공부', 1)));
-    var td = ((self.data || {}).day || {}).local_date || '', dl = (o.days || []).slice().sort(function (a, b) { return a[0] < b[0] ? -1 : 1; });
-    var pick = dl.filter(function (dd) { return !td || dd[0] <= td; }).pop() || dl[0];   // 오늘까지 중 가장 최근 날(없으면 첫날)
-    if (pick) study.appendChild(B(U.tx('Practice this unit', '이 단원 연습 문제', 1), '', function () { self.goDay(pick[1]); }, { 'data-act': 'lesson-practice', 'data-date': pick[0] }));
+    // 12/06 단어 카드 링크에 학생 표(m = 허브 링크와 같은 단어 키) → 앱 진도가 허브에서 연 것과 같은 칸에 이어지고 서버로도 감
+    if ((m.k || []).length) {
+      var fl = el('a', { class: 'btn pri', href: flashHref(this.key, m.k), target: '_blank', rel: 'noopener', 'data-act': 'lesson-flash' }, U.tx('Study these words with flashcards', '이 단원 단어 카드로 공부', 1));
+      study.appendChild(fl);
+      if (!flashMark(this.key) && !U.PREVIEW) U.call('student.hub', { key: this.key }, true).then(function (h) {
+        if (h && h.flashcard_url) { U.store.set('hw_hub_' + String(self.key).slice(0, 80), { at: Date.now(), d: h }); fl.setAttribute('href', flashHref(self.key, m.k)); }
+      }, function () {});
+    }
+    // 12/06 연습 = 이 단원 문항이 남은 가장 이른 날 (다 했으면 이 단원 문항 목록 + 'Do again')
+    var dl = (o.days || []).slice().sort(function (a, b) { return a[0] < b[0] ? -1 : 1; });
+    if (dl.length) { var pb = B(U.tx('Practice this unit', '이 단원 연습 문제', 1), '', function () { self.practiceUnit(x, pb); }, { 'data-act': 'lesson-practice' }); study.appendChild(pb); }
     if (study.childNodes.length) scr.appendChild(study);
     scr.appendChild(el('div', { class: 'card2', 'data-act': 'lesson-days' }, el('b', {}, U.tx('Homework days', '과제 날', 2)),
       el('div', { class: 'ls-days' }, (o.days || []).slice().reverse().map(function (dd) {
