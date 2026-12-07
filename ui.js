@@ -669,6 +669,12 @@
     run();
   };
   U.cnKey = function (ko) { var h = 0; Array.from(String(ko || '')).forEach(function (ch) { h = (h + ch.codePointAt(0)) % 256; }); return (h < 16 ? '0' : '') + h.toString(16); };
+  /** 12/07 자료 조각(cn·xe·gl): force-cache 는 한 번 받은 옛 조각을 계속 써서 새로 올린 조각이 안 보였음 →
+   *  먼저 보통 fetch(서버 max-age 지나면 다시 확인), 안 되면(오프라인·네트워크 오류·ok 아님) 캐시에 있는 것, 그것도 없으면 {} */
+  var shardGet = function (url) {
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('shard ' + r.status); return r.json(); })
+      .catch(function () { return fetch(url, { cache: 'force-cache' }).then(function (r) { return r.ok ? r.json() : {}; }); });
+  };
   var CN = {};
   /** 카드에 맞는 앱 노트 1개 → Promise({x, xe, p, e} 또는 null).
    *  T094d R80 (학생 11/07 '-아/어도 돼요' 카드에 '되다 = become' 예문): ① 판정표 d._s['ko\ten'] (tools/cn_sense.py, '' = 맞는 노트 없음)
@@ -676,7 +682,7 @@
   var CN_STOP = ' the and for one someone something with about that this not are was get have very out off its into from but all some who what when how you your ';
   U.cardNote = function (c) {
     var ko = String(c.ko || '').trim(), k = U.cnKey(ko);
-    if (!CN[k]) CN[k] = fetch('cn/' + k + '.json', { cache: 'force-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { delete CN[k]; return {}; });
+    if (!CN[k]) CN[k] = shardGet('cn/' + k + '.json').catch(function () { delete CN[k]; return {}; });
     return CN[k].then(function (d) {
       var list = d[ko] || []; if (!list.length) return null;
       var en = String(c.en || '').trim(), s = d._s && d._s[ko + '\t' + en];
@@ -695,7 +701,7 @@
   U.exEn = function (ko) {
     ko = String(ko || '').replace(/\s+/g, ' ').trim(); if (!ko) return Promise.resolve('');
     var k = U.cnKey(ko);
-    if (!XE[k]) XE[k] = fetch('xe/' + k + '.json', { cache: 'force-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { delete XE[k]; return {}; });
+    if (!XE[k]) XE[k] = shardGet('xe/' + k + '.json').catch(function () { delete XE[k]; return {}; });
     return XE[k].then(function (d) { var v = d[ko] || ''; return v === U.XE_HIDE ? '' : v; });
   };
   /** T088 입문·초급 예문 중 '자연스러운 영어 + 한국어 구조 그대로'가 안 되는 것 = xe 값 '#hide' → 그 예문 줄을 숨김(tools/ex_en_beginner.py) */
@@ -709,7 +715,7 @@
   U.readGloss = function (tok, text) {
     tok = String(tok || ''); if (!tok) return Promise.resolve(null);
     var k = U.cnKey(tok);
-    if (!GL[k]) GL[k] = fetch('gl/' + k + '.json', { cache: 'force-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { delete GL[k]; return {}; });
+    if (!GL[k]) GL[k] = shardGet('gl/' + k + '.json').catch(function () { delete GL[k]; return {}; });
     return U.textGloss(text).then(function (o) {
       if (o[tok] && o[tok].en) return o[tok];
       return GL[k].then(function (d) { var g = d[tok]; return g && g.en ? g : null; });
