@@ -415,3 +415,11 @@ html.sx.v2[data-theme="dark"] { --line-ui: #6F7A85; }
 .sx.v2 .p-stamp { font-size: 13px; line-height: 1.4; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; overflow-wrap: anywhere; }
 .sx.v2 .p-stamp[hidden] { display: none; }
 .sx.v2 .p-stamp .p-stamp-retry { min-height: 44px; font-size: 13px; padding: 0 4px; }
+/* E 단어 카드 '혀끝에서 맴돌아요'(선생님 11/19, 일감판 hw-13): 앞면 가운데 보조 단추(작은 글 'show a hint') · 힌트 글 · [Got it now] = 거의(노랑). 12/07 main 에 옮겨 붙임 */
+.sx.v2 .foot > .btn.tip2 { flex: 0 1 46%; flex-direction: column; gap: 0; padding: 6px 10px; line-height: 1.2; font-weight: 600; font-size: 15px; background: var(--surface); color: var(--ink-2); border: 1px dashed var(--line-2); }
+.sx.v2 .btn.tip2 small { font-weight: 400; font-size: 12px; opacity: .85; }
+.sx.v2 .btn.mid2 { background: var(--warn-soft); border: 1px solid var(--warn); color: var(--warn); font-weight: 700; }
+.sx.v2 .tip-hint { margin: 8px 0 2px; font-size: 32px; font-weight: 700; letter-spacing: 4px; text-align: center; white-space: pre-wrap; word-break: keep-all; }
+.sx.v2 .tip-res[data-rate="2"] { color: var(--warn); font-weight: 600; } .sx.v2 .tip-res[data-rate="1"] { color: var(--bad); font-weight: 600; }
+.rate .btn.tipb { border-style: dashed; color: var(--ink-2); font-weight: 500; }
+.tip-hint { font-size: 26px; font-weight: 700; letter-spacing: 3px; text-align: center; margin: 6px 0; }

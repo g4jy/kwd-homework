@@ -1393,12 +1393,12 @@
     if (tm.lastWall) stepMs = Math.min(stepMs, Math.max(0, wall - tm.lastWall));
     var dwellMs = tm.dwell + (tm.openAt ? now - tm.openAt : 0);
     tm.stepStart = now; tm.lastWall = wall;
-    if (doneBtn) { doneBtn.disabled = true; doneBtn.textContent = U.tx('Sending…', '보내는 중…'); }
+    if (doneBtn) { doneBtn.disabled = true; doneBtn.setAttribute('aria-busy', 'true'); }   // 12/07 hw-14: 글을 'Sending…'으로 바꾸지 않음 — 화면은 바로 다음으로 가고(아래 optimistic), 다시 안 그려지는 곳에 'Sending…'이 남았음. 보내는 상태는 띠·알약
     var m1 = getMedia ? getMedia() : Promise.resolve(null), m2 = getMedia2 ? getMedia2() : Promise.resolve(null);
     // T146q (선생님 A8·A9) 서버 답(녹음은 10초 걸리기도)을 기다리지 않음: 이 기기에서 이 단계를 먼저 끝난 것으로 → 목록 숫자·다음 단계가 바로.
     // 보내기는 Outbox 가 뒤에서 차례로(화면 아래 '보내는 중' 알약, ui.js netBusy). 카드는 부르는 쪽이 바로 다음 카드를 그림
     var optimistic = true;   // T146w C3: 미리 보기도 학생과 같은 순서(앞 단계 답을 기다리지 않음) — 미리 보기 시험이 학생 화면 문제를 놓치지 않게
-    if (ans && ans.text) t._lastEn = ans.text;   // T146u M4b 끝 화면 '내 답'
+    if (ans && ans.text) { t._lastEn = ans.text; (this._mineEn = this._mineEn || {})[t.task_id] = ans.text; }   // T146u M4b 끝 화면 '내 답' (12/07 hw-14 다시 그려도 남게 화면에도)
     if (optimistic) { st.sub = { grade_status: 'sending', auto: null, feedback: [], _choice: ans ? ans.choice : undefined }; t._active = null; this.localCard(t); if (t.type !== 'cards' && t.type !== 'diag') this.rerenderList(); }
     Promise.all([m1, m2]).then(function (ms) {
       var m = ms[0];
@@ -1579,8 +1579,11 @@
     if (c.hint) flash.appendChild(el('div', { class: 'tiny', 'data-act': 'word-hint', lang: 'en' }, c.hint));   // T140 disambig 꼬리표
     if (phase === 'front') U.nuLine(c, frontEl);   // T130c 헷갈리는 묶음 = 구분 뉘앙스 한 줄
     t._hint = t._hint || {};   // T094 글자 수 모양 + [힌트] (student-v2.js 와 같음)
-    var shr = phase === 'front' ? U.shapeRow(cardForms(c)[0] || c.display || c.ko, { used: !!t._hint[idx], pos: c.pos, onHint: function () { t._hint[idx] = 1; } }) : null;
+    t._tip = t._tip || {}; t._tipUsed = t._tipUsed || {};   // E 혀끝(선생님 11/19): 'open' = 앞면 힌트 보는 중 · 2/1 = 고른 값(뒷면 [Next]) · _tipUsed = 이 카드에서 한 번이라도 (ans.tip)
+    var tip = t._tip[idx], ansSrc = cardForms(c)[0] || c.display || c.ko;
+    var shr = phase === 'front' && tip !== 'open' ? U.shapeRow(ansSrc, { used: !!t._hint[idx], pos: c.pos, onHint: function () { t._hint[idx] = 1; } }) : null;
     if (shr) flash.appendChild(shr);
+    if (phase === 'front' && tip === 'open') flash.appendChild(el('div', { class: 'tip-hint', lang: 'ko', 'data-act': 'tip-hint' }, U.tipHint(ansSrc, { pos: c.pos })));
     if (c.chunk && phase === 'front') flash.appendChild(el('div', { class: 'tiny' }, '(a phrase — include the particle)'));
     var rec = t._rec && t._rec.idx === idx ? t._rec.r : null;
     if (phase === 'back') {
@@ -1600,6 +1603,7 @@
       if (gone) return; gone = true;   // T140 답 기다리는 동안 두 번 누름 → 같은 카드 두 번·다음 카드 건너뜀 막기
       var first = t._first[idx] !== undefined ? t._first[idx] : rating;
       var att = (t._att[idx] || 0) + 1;
+      delete t._tip[idx];   // E 다음에 다시 나오면 처음 모습(혀끝 단추부터)
       if (rating === 1 && att < 3) {   // 이번에 다시 (최대 3번)
         t._first[idx] = first; t._att[idx] = att; t._q.push(t._q.shift()); t._phase = null; t._typed = null; self.rerenderList(); return;
       }
@@ -1608,12 +1612,18 @@
       var ans = { rating: first, attempts: att };
       if (typed) { ans.typed = typed.text; delete ans.rating; if (typed.cf) ans.cf = typed.cf[0]; }   // T130c
       if (t._hint && t._hint[idx]) { ans.hint = 1; if (ans.rating > 2) ans.rating = 2; }   // T094
+      if (t._tipUsed[idx]) { ans.tip = 1; ans.hint = 1; if (ans.rating > 2) ans.rating = 2; U.tipLog({ d: self.day && self.day.dayset_id, t: t.task_id, s: step.step_id, tip: first === 2 ? 2 : 1, sent: { rating: ans.rating, hint: 1 } }); }   // E 혀끝 = 서버엔 힌트(아는 값), 폰엔 혀끝 기록
       if (r) ans.said = 1;
       self.submitStep(t, step, ans, r ? function () { return U.blobToB64(r.blob).then(function (b64) { return { b64: b64, mime: r.mime }; }); } : null, null);
       self.dupCards(t, idx, ans);   // T146zy
       self.rerenderList();
     }
-    if (phase === 'front') {
+    if (phase === 'front' && tip === 'open') {   // E 힌트 뒤: [그래도 몰라요]=1 · [이제 알아요]=2 → 답을 보여 주고 [Next]
+      var pickTip = function (r) { return function () { t._tip[idx] = r; t._phase = idx; self.rerenderList(); }; };
+      wrap.appendChild(el('div', { class: 'rate two', 'data-act': 'tip-pick' },
+        el('button', { class: 'btn', type: 'button', 'data-rate': '1', 'data-act': 'tip-no', onclick: pickTip(1) }, 'Still no', el('small', {}, 'comes back')),
+        el('button', { class: 'btn', type: 'button', 'data-rate': '2', 'data-act': 'tip-yes', onclick: pickTip(2) }, 'Got it now', el('small', {}, 'almost'))));
+    } else if (phase === 'front') {
       var row = el('div', { class: 'card-tools' });
       var w = U.recWidget({ label: 'Say it', max: 8, onReady: function (r) { if (r) { t._rec = { idx: idx, r: r }; t._phase = idx; self.rerenderList(); } } });
       row.appendChild(w.node);
@@ -1627,12 +1637,16 @@
       typeBox.appendChild(el('div', { class: 'row' }, inp, btn('Check', 'sm', check, { 'data-act': 'type-check' })));
       row.appendChild(btn('Type', 'ghost sm', function () { typeBox.classList.toggle('hidden'); if (!typeBox.classList.contains('hidden')) inp.focus(); }, { 'data-act': 'type' }));
       row.appendChild(el('span', { class: 'grow' }));
+      row.appendChild(el('button', { class: 'btn ghost sm tipb', type: 'button', 'data-act': 'tip', onclick: function () { t._hint[idx] = 1; t._tip[idx] = 'open'; t._tipUsed[idx] = 1; self.rerenderList(); } }, 'On the tip of my tongue', el('small', {}, ' · show a hint')));
       row.appendChild(btn('Show answer', 'primary sm', function () { if (inp.value.trim()) return check(); t._phase = idx; self.rerenderList(); }, { 'data-act': 'show' }));   // T146g 쓴 답이 있으면 채점해 같이 보냄
       wrap.appendChild(row); wrap.appendChild(typeBox);
     } else if (typedRes) {
       var rt = typedRes.status === 'correct' ? 3 : typedRes.status === 'close' ? 2 : 1;
       wrap.appendChild(el('div', { class: 'rate two' }, el('span', { class: 'small', style: { alignSelf: 'center' } }, rt === 3 ? '✓ Correct' : rt === 2 ? 'Almost' : 'Not yet'),
         el('button', { class: 'btn', type: 'button', 'data-rate': String(rt), onclick: function () { finish(rt); } }, 'Next', el('small', {}, rt === 1 ? 'comes back' : 'auto-graded'))));
+    } else if (tip === 1 || tip === 2) {   // E 혀끝에서 고른 값 그대로
+      wrap.appendChild(el('div', { class: 'rate two' }, el('span', { class: 'small', style: { alignSelf: 'center' } }, tip === 2 ? 'Almost (hint)' : 'Not yet'),
+        el('button', { class: 'btn', type: 'button', 'data-rate': String(tip), 'data-act': 'tip-next', onclick: function () { finish(tip); } }, 'Next', el('small', {}, tip === 1 ? 'comes back' : 'a bit sooner'))));
     } else {
       var rate = el('div', { class: 'rate two' });
       rate.appendChild(el('button', { class: 'btn', type: 'button', 'data-rate': '1', onclick: function () { finish(1); } }, 'Missed', el('small', {}, 'show again')));

@@ -280,9 +280,51 @@
     get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   };
-  /** T146zp 저장 공간 비우기: 서버에서 다시 받을 수 있는 화면 저장본만 지움 (답 줄 hw2_outbox_* 은 건드리지 않음) */
-  U.freeStore = function () {
-    try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && /^hw_(day|snapn)_/.test(k)) localStorage.removeItem(k); } } catch (e) { /* 무시 */ }
+  /** T146zp 저장 공간 비우기: 서버에서 다시 받을 수 있는 화면 저장본만 지움 (답 줄 hw2_outbox_* 은 건드리지 않음)
+   * 12/07 진척 저장본(hw_prog_, 가장 크고 다시 받기 쉬움)을 먼저 지움 → 그래도 칸이 모자라면(probe 가 실패) 과제 화면 저장본(hw_day_·hw_snapn_)까지.
+   * probe(선택) = 다시 써 보는 함수 (true = 됨). 없으면 예전처럼 둘 다 지움 */
+  U.freeStore = function (probe) {
+    var drop = function (re) { try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && re.test(k)) localStorage.removeItem(k); } } catch (e) { /* 무시 */ } };
+    drop(/^hw_prog_/);
+    if (typeof probe === 'function') { var ok = false; try { ok = !!probe(); } catch (e) { ok = false; } if (ok) return true; }
+    drop(/^hw_(day|snapn)_/);
+    return typeof probe === 'function' ? (function () { try { return !!probe(); } catch (e) { return false; } })() : true;
+  };
+  /* 12/07 진척 저장본 (student-v2.js 진척 화면에서 옮김 — 허브 me.html 도 같이 씀). 저장 이름·꼴은 그대로(이미 저장된 것이 계속 읽힘):
+   * hw_prog_<키 해시> = {v:1, h, p 진척(student.progress, lessons 뺌), pat, ls 단원(student.lessons), lat}. 키 값 자체는 이름에 안 씀(되돌릴 수 없는 해시). 미리 보기(#preview)는 읽지도 쓰지도 않음 */
+  var PROG_MAX_AGE = 30 * 864e5, PROG_MAX_LEN = 400000;
+  function keyHash(s) {   // cyrb53 (동기, 짧음) → 36진 글자. 저장 이름에서 학생을 가르는 데만 씀
+    var h1 = 0xdeadbeef, h2 = 0x41c6ce57, i, ch;
+    for (i = 0; i < s.length; i++) { ch = s.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  var progCache = U.progCache = {
+    MAX_AGE: PROG_MAX_AGE,
+    id: function (k) { return keyHash('kwd-prog:' + String(k || '')); },
+    name: function (k) { return 'hw_prog_' + progCache.id(k); },
+    raw: function (k) {
+      if (!k || U.PREVIEW) return null;
+      var c = U.store.get(progCache.name(k), null);
+      return c && c.v === 1 && c.h === progCache.id(k) ? c : null;
+    },
+    /** 그려도 되는 저장본 (진척 값이 있고 30일 안) 또는 null */
+    get: function (k) {
+      var c = progCache.raw(k);
+      return c && c.p && typeof c.p === 'object' && Date.now() - (c.pat || 0) < PROG_MAX_AGE ? c : null;
+    },
+    /** p·ls 중 온 것만 (null = 그대로 둠) */
+    put: function (k, p, ls) {
+      if (!k || U.PREVIEW || (!p && !ls)) return;
+      var c = progCache.raw(k) || { v: 1, h: progCache.id(k) }, now = Date.now();
+      if (p) { var q = Object.assign({}, p); delete q.lessons; c.p = q; c.pat = now; }
+      if (ls && (ls.units || ls.reviews)) { c.ls = ls; c.lat = now; }
+      var s = JSON.stringify(c);
+      if (s.length > PROG_MAX_LEN) { delete c.ls; delete c.lat; s = JSON.stringify(c); }   // 단원 값이 너무 크면 숫자만 저장
+      try { localStorage.setItem(progCache.name(k), s); } catch (e) { /* 칸이 모자람: 저장 안 함(답 줄이 먼저) */ }
+    },
+    drop: function (k) { try { localStorage.removeItem(progCache.name(k)); } catch (e) { /* 무시 */ } }
   };
   /** T146zp 저장 실패를 서버 기록으로 (선생님·부서가 봄). 실패해도 화면엔 영향 없음 */
   U.clientLog = function (key, kind, data) {
@@ -833,6 +875,35 @@
       }, { 'data-act': 'hint' });
     return U.el('div', { class: 'ko-shape', 'data-act': 'ko-shape' }, box, hb);
   };
+  /* E 단어 카드 '혀끝에서 맴돌아요'(선생님 11/19) 힌트 글 — 답은 안 보이고 실마리만.
+     한국어 답 = 위 T094 힌트 그대로(3음절↑ 첫 음절 + □ · 1~2음절 첫 자음 + □ · 끝 다/요 보임). T094 힌트가 없는 답(정답 여럿·한 문장)은 첫 꼴의 첫 음절 + 나머지 음절 □.
+     영어 답 = 낱말마다 첫 글자 + 남은 글자 수만큼 '_'(사이 띄움), to·be·a·an·the 는 그대로, 괄호 설명 뺌, 뜻 여럿(; /) = ' / ' 로. 예: 'wait; to wait' → 'w_ _ _ / to w_ _ _' */
+  var TIP_KEEP = { to: 1, be: 1, a: 1, an: 1, the: 1 };
+  U.tipHint = function (ans, o) {
+    var s = String(ans || '');
+    if (/[가-힣]/.test(s)) {
+      var sh = U.koShape(s, o || {});
+      if (sh && !sh.sentence && !sh.multi && sh.hint) return sh.hint;
+      var w = U.koAlts(s)[0] || '', out = '', seen = false;
+      for (var i = 0; i < w.length; i++) { var ch = w.charAt(i); if (/[가-힣]/.test(ch)) { out += seen ? '□' : ch; seen = true; } else out += ch; }
+      return out;
+    }
+    return s.replace(/\([^)]*\)/g, ' ').split(/\s*[;\/]\s*/).map(function (p) {
+      return p.trim().split(/\s+/).filter(Boolean).map(function (wd) {
+        if (TIP_KEEP[wd.toLowerCase()]) return wd;
+        return wd.replace(/[A-Za-z][A-Za-z'’]*/, function (m) { return m.charAt(0) + (m.length > 1 ? new Array(m.length).join('_ ').trim() : ''); });
+      }).join(' ');
+    }).filter(Boolean).join(' / ');
+  };
+  /* 12/07 (일감판 hw-13) 혀끝 단추 폰 기록: 서버(Code.gs)는 카드 값으로 rating 1~4·hint 만 알고 tip 은 읽지 않음(answer_json 에 그대로 남기만 함).
+     그래서 서버에는 뜻이 가장 가까운 값(Got it now = rating 2 '거의' + hint 1 · Still no = rating 1 + hint 1)으로 보내고,
+     이 폰에는 혀끝 단추였음을 따로 남김: hw_tip_log = [{at, d 세트, t 과제, s 단계, tip 1|2, sent {rating, hint}}] (최근 200개, 학생 키 없음) */
+  U.tipLog = function (x) {
+    if (U.PREVIEW || !x) return;
+    var a = U.store.get('hw_tip_log', []) || [];
+    a.push(Object.assign({ at: Date.now() }, x));
+    U.store.set('hw_tip_log', a.slice(-200));
+  };
   U.cardEn = function (c) {
     var en = String(c.en || ''); if (!/^adj/i.test(String(c.pos || '')) && c.pos !== '형용사') return en;
     return en.split(/\s*;\s*/).map(function (x) { return !x || /^(to |\(|~)/i.test(x) ? x : /^be /i.test(x) ? 'to ' + x : 'to be ' + x; }).join('; ');
@@ -1163,9 +1234,10 @@
   };
   U.Outbox.prototype.emit = function () { var n = this.mem.length; this.listeners.forEach(function (f) { f(n); }); };
   U.Outbox.prototype.save = function () {
-    // T146zp 폰 저장 공간이 차면 답 줄이 저장되지 않아 앱을 닫으면 사라졌음 → 다시 받을 수 있는 화면 저장본(hw_day_*)부터 비우고 다시
-    var ok = U.store.set(this.key, this.mem);
-    if (!ok) { U.freeStore(); ok = U.store.set(this.key, this.mem); }
+    // T146zp 폰 저장 공간이 차면 답 줄이 저장되지 않아 앱을 닫으면 사라졌음 → 다시 받을 수 있는 화면 저장본부터 비우고 다시
+    // 12/07 진척 저장본(hw_prog_) 먼저 → 그래도 모자라면 과제 화면 저장본(hw_day_*). 답 줄은 마지막까지 지킴
+    var self = this, ok = U.store.set(this.key, this.mem);
+    if (!ok) ok = U.freeStore(function () { return U.store.set(self.key, self.mem); });
     if (!ok) ok = U.store.set(this.key, this.mem.filter(function (m) { return !m.payload.media; }));
     U.store.set(this.failKey, this.failed);
     this.saveLost();
@@ -1177,7 +1249,8 @@
   U.Outbox.prototype.saveLost = function () {
     var gone = [];
     if (this.lost.length > U.LOST_MAX) gone = this.lost.splice(0, this.lost.length - U.LOST_MAX);
-    var ok = U.store.set(this.lostKey, this.lost);
+    var self = this, ok = U.store.set(this.lostKey, this.lost);
+    if (!ok) ok = U.freeStore(function () { return U.store.set(self.lostKey, self.lost); });   // 12/07 저장본부터 비움 (답은 마지막까지)
     if (!ok) {
       this.lost = this.lost.map(function (it) { if (!it.payload.media && !it.payload.media2) return it; var q = Object.assign({}, it.payload); delete q.media; delete q.media2; return Object.assign({}, it, { payload: q, media_dropped: 1 }); });   // 12/04 공간이 없으면 글만
       ok = U.store.set(this.lostKey, this.lost);

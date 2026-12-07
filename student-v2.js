@@ -786,8 +786,12 @@
     // T131b 힌트는 카드 한 번 보기(시도)마다 따로: 키 = 카드:시도. 시도·누른 시각을 서버에 남김 (학생 11/10 카드 12장 중 10장 '힌트')
     var hkey = idx + ':' + (t._att[idx] || 0), shownAt = Date.now();
     var hst = { used: !!t._hint[hkey], onHint: function () { t._hint[hkey] = 1; (t._hintLog = t._hintLog || {})[idx] = (t._hintLog[idx] || []).concat([{ att: (t._att[idx] || 0) + 1, ms: Date.now() - shownAt }]); } };
-    var shr = phase === 'front' ? U.shapeRow(H.cardForms(c)[0] || c.display || c.ko, Object.assign({ pos: c.pos }, hst)) : null;
+    // E 혀끝 단추(선생님 11/19): 키 = 카드:시도(힌트와 같음). 'open' = 앞면에서 힌트 보는 중 · 2/1 = [이제 알아요]/[그래도 몰라요] → 뒷면 [Next] 로 그 값을 보냄
+    t._tip = t._tip || {};
+    var tip = t._tip[hkey], ansSrc = H.cardForms(c)[0] || c.display || c.ko;
+    var shr = phase === 'front' && tip !== 'open' ? U.shapeRow(ansSrc, Object.assign({ pos: c.pos }, hst)) : null;
     if (shr) inn.appendChild(shr);
+    if (phase === 'front' && tip === 'open') inn.appendChild(el('p', { class: 'tip-hint', lang: 'ko', 'data-act': 'tip-hint' }, U.tipHint(ansSrc, { pos: c.pos })));   // 답은 안 보임: 첫 음절(짧은 말은 첫 자음) + 빈칸
     var gone = false;
     function finish(rating) {
       if (gone) return; gone = true;   // T140 서버 답을 기다리는 동안 한 번 더 누르면 같은 카드를 또 보내고 다음 카드를 건너뛰던 것
@@ -811,13 +815,19 @@
       if (typed) { ans.typed = typed.text; delete ans.rating; if (typed.cf) ans.cf = typed.cf[0]; }   // T130c 서버도 틀림
       else if (att > 1 && tries && tries[0]) { ans.typed = tries[0]; delete ans.rating; }   // T131b 마지막엔 안 썼어도 처음 쓴 답으로 채점 (첫 시도 기준 = 옛 rating 과 같음)
       if (firstHint) { ans.hint = 1; if (ans.rating > 2) ans.rating = 2; }   // T094 서버도 같은 상한 · T131b 첫 시도에 누른 힌트만 (점수는 첫 시도 기준)
+      if (t._tip[idx + ':0']) { ans.tip = 1; ans.hint = 1; if (ans.rating > 2) ans.rating = 2; U.tipLog({ d: self.day && self.day.dayset_id, t: t.task_id, s: step.step_id, tip: t._tip[idx + ':0'] === 2 ? 2 : 1, sent: { rating: ans.rating, hint: 1 } }); }   // E 첫 시도에 '혀끝' = 서버엔 힌트 + 거의/모름(아는 값), 폰엔 혀끝 기록
       if (t._hintLog && t._hintLog[idx]) ans.hint_log = t._hintLog[idx].slice(0, 3);
       if (rr) ans.said = 1;
       self.submitStep(t, step, ans, rr ? function () { return U.blobToB64(rr.blob).then(function (b64) { return { b64: b64, mime: rr.mime }; }); } : null, null);
       self.dupCards(t, idx, ans);   // T146zy 같은 낱말 카드는 한 번만
       self.render();   // T140 다음 카드를 바로 (보내기는 줄에서 차례로)
     }
-    if (phase === 'front') {
+    if (phase === 'front' && tip === 'open') {   // E 힌트를 본 뒤: [그래도 몰라요]=1(다시 나옴) · [이제 알아요]=2(거의 = FSRS Hard). 누르면 답을 보여 주고 [Next]
+      inn.appendChild(el('p', { class: 'hint1', 'data-act': 'tip-note' }, U.tx('Try to say it now, then tap one.', '이제 떠올려 보고 하나를 누르세요.', 1)));
+      var pickTip = function (r) { return function () { t._tip[hkey] = r; t._phase = idx; t._draft = null; self.render(); }; };
+      foot.appendChild(B(U.tx('Still no', '그래도 몰라요', 1), 'bad2', pickTip(1), { 'data-rate': '1', 'data-act': 'tip-no' }));
+      foot.appendChild(B(U.tx('Got it now', '이제 알아요', 1), 'mid2', pickTip(2), { 'data-rate': '2', 'data-act': 'tip-yes' }));
+    } else if (phase === 'front') {
       if (c.chunk) inn.appendChild(el('p', { class: 'hint1' }, L.phrase));
       if (t.mode === 'new' && once('cards')) inn.appendChild(el('p', { class: 'hint1', 'data-act': 'first-hint' }, L.first));
       // T146k (R20) 답 칸 한 줄 = [In Korean 입력칸][마이크]: 타자·녹음·둘 다 같은 자리. 답 보기는 그 아래 따로, 녹음만 해도 누를 수 있음
@@ -839,6 +849,13 @@
           t._phase = idx; t._draft = null; self.render();
         });
       };
+      // E 혀끝: [On the tip of my tongue · show a hint](보조) + [답 보기](주). 답이 다 보이는 뒷면에서는 힌트가 뜻이 없어 앞면에 둠
+      foot.appendChild(B([U.tx('On the tip of my tongue', '혀끝에서 맴돌아요', 1), el('small', {}, U.tx('show a hint', '힌트 보기', 1))], 'tip2', function () {
+        if (revealing) return;
+        t._hint[hkey] = 1; t._tip[hkey] = 'open'; t._draft = null;
+        (t._hintLog = t._hintLog || {})[idx] = (t._hintLog[idx] || []).concat([{ att: (t._att[idx] || 0) + 1, ms: Date.now() - shownAt, tip: 1 }]);
+        self.render();
+      }, { 'data-act': 'tip' }));
       foot.appendChild(B(L.show, 'pri', reveal, { 'data-act': 'show' }));
       if (t._q.length > 1) inn.appendChild(el('div', { class: 'word-skip' }, B(L.skipWord, 'ghost sm', function () { self.skipWord(t, idx); }, { 'data-act': 'skip-word' })));
       else if (t._skipW && t._skipW[idx]) inn.appendChild(el('p', { class: 'hint1', 'data-act': 'skip-word-last' }, U.tx('This is the word you skipped. Use “Skip the whole word test” below to stop here.', '건너뛴 단어예요. 여기서 그만하려면 아래 ‘단어 시험 전체 건너뛰기’를 누르세요.')));
@@ -865,6 +882,9 @@
       if (typedRes) {
         var rt = typedRes.status === 'correct' ? 3 : typedRes.status === 'close' ? 2 : 1;
         foot.appendChild(B(L.next, 'pri', function () { finish(rt); }, { 'data-rate': String(rt) }));
+      } else if (tip === 1 || tip === 2) {   // E 혀끝에서 고른 값 그대로
+        inn.insertBefore(el('p', { class: 'hint1 tip-res', 'data-act': 'tip-res', 'data-rate': String(tip) }, tip === 2 ? U.tx('Almost — with a hint. It comes back a bit sooner.', '거의 — 힌트로 떠올렸어요. 조금 더 빨리 다시 나와요.', 1) : U.tx('Not yet — this card comes back.', '아직 — 이 카드는 다시 나와요.', 1)), inn.firstChild);
+        foot.appendChild(B(L.next, 'pri', function () { finish(tip); }, { 'data-rate': String(tip), 'data-act': 'tip-next' }));
       } else {
         foot.appendChild(B(U.tx('Didn’t know', '몰랐어요', 1), 'bad2', function () { finish(1); }, { 'data-rate': '1' }));   // T146zo 플래시카드 앱과 같은 색 버튼
         foot.appendChild(B(U.tx('Knew it', '알았어요', 1), 'ok2', function () { finish(3); }, { 'data-rate': '3' }));
@@ -1040,13 +1060,14 @@
       var pn = this.promptNode(t); if (pn) card.appendChild(pn);
       var hn = hintsNode(t); if (hn) card.appendChild(hn);
       var pd = k > 0 ? t.steps[k - 1] : null;   // 바로 앞 카드 결과(뜻 쓰기 맞음/거의 등)
-      if (pd && pd.sub) { var rs = this.stepResult(t, pd); if (rs) cur.appendChild(rs); }
+      if (pd && pd.sub) { var rs = this.stepResult(t, pd); if (rs) { [].slice.call(rs.querySelectorAll('[data-act="sending-note"]')).forEach(function (x) { x.remove(); }); if (rs.getAttribute('data-act') !== 'sending-note' && rs.textContent.trim()) cur.appendChild(rs); } }   // 12/07 hw-14: 앞 카드(소리 내어 읽기 등)의 'Sending…/Saved ✓' 줄은 다음 카드에 남기지 않음 — 보내는 상태는 끝 화면 띠가 보임
     } else if (st.kind === 'read') {
       var tt = H.mainTitle(t.title); if (tt) card.appendChild(el('p', { class: 'ttl2', lang: 'ko' }, tt, U.romanNode(tt, true)));
     }
     var box = this.stepInput(t, st);
     box.setAttribute('data-step', st.step_id);
     var cue = H.cueNode(t, st); if (cue) card.appendChild(cue);   // T093 §4 답 칸 바로 위 = 답 형식 + 예
+    if (cue && cue.querySelector('.ask-fmt')) { var cl = cur.querySelector('[data-act="step-label"]'); if (cl) cl.remove(); }   // 12/07 hw-14: 'Type the meaning in English' + 'Type what the Korean means…' 처럼 같은 말 두 줄 → 형식 줄 하나
     var db = box.querySelector('[data-act="done"]') || box.querySelector('[data-act="check"]');
     var holder = null;
     if (db) {
@@ -1089,7 +1110,7 @@
     if (t.type === 'reading' && t.text && (!t.steps[0] || t.steps[0].kind !== 'read' || t.steps[0].sub))
       inn.appendChild(el('details', { class: 'passage-box', 'data-act': 'passage-again' }, el('summary', { lang: H.mainTitle(t.title) ? 'ko' : null }, H.mainTitle(t.title) || L.text), this.markable(t.text, { cls: 'passage', gloss: t.gloss, task_id: t.task_id, where: 'reading' })));
     var doneSteps = t.steps.filter(function (s) { return s.sub; }), last = doneSteps[doneSteps.length - 1];
-    if (last) { var rs = this.stepResult(t, last); if (rs) inn.appendChild(rs); }
+    if (last) { var rs = this.stepResult(t, last); if (rs) { [].slice.call(rs.querySelectorAll('[data-act="sending-note"]')).forEach(function (x) { x.remove(); }); if (rs.getAttribute('data-act') !== 'sending-note' && rs.textContent.trim()) inn.appendChild(rs); } }   // 12/07 hw-14: 앞 단계의 'Sending…/Saved ✓' 줄은 다음 단계 화면에 남기지 않음(옛: 뜻 쓰기 칸 위에 계속 남음) — 결과(맞음·거의 등)만
     if (t.steps.some(function (s) { return H.isWaiting(s.sub); })) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'waiting' }, L.sent));
     var aid = this.activeStep(t), st = t.steps.filter(function (s) { return s.step_id === aid; })[0], k = t.steps.indexOf(st);
     inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'step-label', 'data-step': st.step_id, 'data-kind': st.kind }, H.stepLabel(st)));
@@ -1097,6 +1118,7 @@
     var box = this.stepInput(t, st);
     box.setAttribute('data-step', st.step_id);
     var cue = H.cueNode(t, st); if (cue) inn.appendChild(cue);   // T093 §4 답 칸 바로 위 = 답 형식 + 예
+    if (cue && cue.querySelector('.ask-fmt')) { var sl = inn.querySelector('[data-act="step-label"][data-step="' + st.step_id + '"]'); if (sl) sl.remove(); }   // 12/07 hw-14 같은 말 두 줄 → 형식 줄 하나
     var db = box.querySelector('[data-act="done"]');
     if (db) { var holder = db.parentNode; db.className = 'btn pri'; if (/Done|완료/.test(db.textContent)) { db.textContent = L.done; db.setAttribute('data-label', L.done); } foot.appendChild(db); if (holder && holder !== box && !holder.childNodes.length) holder.remove(); }
     inn.appendChild(box);
@@ -1111,7 +1133,8 @@
   /* 끝난 문항: 결과·모범 답·선생님 의견 + 「다음」 */
   App.prototype.doneStage = function (t, foot) {
     var self = this, inn = el('div', { class: 'in' }), stage = el('section', { class: 'center-stage' + (t.type === 'cards' ? '' : ' flow'), 'data-act': 'done-stage' }, inn);
-    if (!U.PREVIEW && this.box.state().s !== 'saved') inn.appendChild(this.saveNode());   // T146zx 이 화면에서도 보내는 중 → Done ✓
+    var sbarOn = !U.PREVIEW && this.box.state().s !== 'saved';
+    if (sbarOn) inn.appendChild(this.saveNode());   // T146zx 이 화면에서도 보내는 중 → Done ✓
     if (t.status === 'skipped') {
       var pn0 = t.type === 'cards' ? null : this.promptNode(t); if (pn0) inn.appendChild(pn0);
       inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'skipped-note' }, L.skippedNote));
@@ -1127,11 +1150,12 @@
       inn.appendChild(el('p', { class: 'prompt2', 'data-act': 'diag-done' }, U.tx('Thank you! ' + t.steps.length + ' questions done.', '고마워요! ' + t.steps.length + '문항 끝.')));
     } else {
       var pn = this.promptNode(t); if (pn) inn.appendChild(pn);
-      if (t._lastImg || t._lastTyped || t._lastEn) inn.appendChild(el('div', { class: 'mine', 'data-act': 'my-answer' }, el('p', { class: 'steplbl' }, L.yours),   // T108e 이 기기에서 방금 쓴 손글씨·사진·타자 (T146u M4b 영어 타자 답도)
-        t._lastImg ? el('img', { class: 'thumb', src: t._lastImg, alt: L.yours }) : t._lastTyped ? el('div', { class: 'prompt2', lang: 'ko' }, t._lastTyped) : el('div', { class: 'prompt2 en', lang: 'en' }, t._lastEn)));
+      var lastEn = t._lastEn || (this._mineEn || {})[t.task_id];   // 12/07 hw-14: 저장 뒤 서버 값으로 다시 그려도 방금 쓴 영어 답이 남음 (옛: 'Saved ✓' 와 함께 사라짐)
+      if (t._lastImg || t._lastTyped || lastEn) inn.appendChild(el('div', { class: 'mine', 'data-act': 'my-answer' }, el('p', { class: 'steplbl' }, L.yours),   // T108e 이 기기에서 방금 쓴 손글씨·사진·타자 (T146u M4b 영어 타자 답도)
+        t._lastImg ? el('img', { class: 'thumb', src: t._lastImg, alt: L.yours }) : t._lastTyped ? el('div', { class: 'prompt2', lang: 'ko' }, t._lastTyped) : el('div', { class: 'prompt2 en', lang: 'en' }, lastEn)));
       var pv = false;
       var pvIn = false;   // T146zb 미리 보기도 고르기는 고른 것·정답 (stepResult 안에 미리 보기 줄이 같이 있음)
-      t.steps.forEach(function (s) { if (!s.sub) return; if (s.sub.grade_status === 'preview') { pv = true; if (s.kind === 'hand') { var rh = self.stepResult(t, s); if (rh && rh.getAttribute && rh.getAttribute('data-act') === 'local-check') inn.appendChild(rh); } if (s.kind === 'choice') { var rp = self.stepResult(t, s); if (rp && rp.querySelector && rp.querySelector('[data-act="local-result"]')) { inn.appendChild(rp); pvIn = true; } } return; } var rs = self.stepResult(t, s); if (!rs) return; if (rs.getAttribute && rs.getAttribute('data-act') === 'sending-note') { if (inn.querySelector('[data-act="sending-note"]')) return; } inn.appendChild(rs); });   // T146zq 'Saved ✓' 은 한 번만
+      t.steps.forEach(function (s) { if (!s.sub) return; if (s.sub.grade_status === 'preview') { pv = true; if (s.kind === 'hand') { var rh = self.stepResult(t, s); if (rh && rh.getAttribute && rh.getAttribute('data-act') === 'local-check') inn.appendChild(rh); } if (s.kind === 'choice') { var rp = self.stepResult(t, s); if (rp && rp.querySelector && rp.querySelector('[data-act="local-result"]')) { inn.appendChild(rp); pvIn = true; } } return; } var rs = self.stepResult(t, s); if (!rs) return; if (rs.getAttribute && rs.getAttribute('data-act') === 'sending-note') { if (sbarOn || inn.querySelector('[data-act="sending-note"]')) return; }   /* 12/07 hw-14 위 띠가 이미 'Sending…' */ inn.appendChild(rs); });   // T146zq 'Saved ✓' 은 한 번만
       if (pv && !pvIn) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'preview-note' }, L.previewNote));   // T119 미리 보기: 한 줄만
       if (t.steps.some(function (s) { return H.isWaiting(s.sub); })) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'waiting' }, L.sent));
       var mb = this.modelBox(t); if (mb && mb.childNodes.length) { var lab = mb.querySelector('.tiny'); inn.appendChild(mb); }   // T109e 이름표는 modelBox 가 설정 언어로 (모범 답 / 답 예시)
@@ -1208,42 +1232,10 @@
 
   /* ---------- ③ 진척: 숫자 3개 + 막대 1개 + 접힌 행 2개 ---------- */
   /* 12/07 (선생님 "속도를 최대한 빠르게", HW_TRACK 5번) 진척 화면도 '기기 저장본 먼저, 뒤에서 새로 받기'.
-   * 저장: hw_prog_<키 해시> = {v, h, p 진척(student.progress), pat, ls 단원(student.lessons), lat}. 키 값 자체는 이름에 안 씀(되돌릴 수 없는 해시).
+   * 저장: U.progCache (ui.js) = hw_prog_<키 해시> = {v, h, p 진척(student.progress), pat, ls 단원(student.lessons), lat}. 키 값 자체는 이름에 안 씀(되돌릴 수 없는 해시).
    * 저장본이 있으면 바로 그리고(언제 것인지 작게), student.progress·student.lessons 를 동시에 뒤에서 받아 바뀐 칸만 바꿔 끼움.
    * 저장본이 없으면 빈 칸(뼈대)을 바로 보이고 오는 것부터 채움. 서버가 끊기면 저장본 그대로 + '업데이트 못 함' 한 줄. 미리 보기(#preview)는 읽지도 쓰지도 않음 */
-  var PROG_MAX_AGE = 30 * 864e5, PROG_MAX_LEN = 400000;
-  function keyHash(s) {   // cyrb53 (동기, 짧음) → 36진 글자. 저장 이름에서 학생을 가르는 데만 씀
-    var h1 = 0xdeadbeef, h2 = 0x41c6ce57, i, ch;
-    for (i = 0; i < s.length; i++) { ch = s.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-  }
-  var progCache = {
-    id: function (k) { return keyHash('kwd-prog:' + String(k || '')); },
-    name: function (k) { return 'hw_prog_' + progCache.id(k); },
-    raw: function (k) {
-      if (!k || U.PREVIEW) return null;
-      var c = U.store.get(progCache.name(k), null);
-      return c && c.v === 1 && c.h === progCache.id(k) ? c : null;
-    },
-    /** 그려도 되는 저장본 (진척 값이 있고 30일 안) 또는 null */
-    get: function (k) {
-      var c = progCache.raw(k);
-      return c && c.p && typeof c.p === 'object' && Date.now() - (c.pat || 0) < PROG_MAX_AGE ? c : null;
-    },
-    /** p·ls 중 온 것만 (null = 그대로 둠) */
-    put: function (k, p, ls) {
-      if (!k || U.PREVIEW || (!p && !ls)) return;
-      var c = progCache.raw(k) || { v: 1, h: progCache.id(k) }, now = Date.now();
-      if (p) { var q = Object.assign({}, p); delete q.lessons; c.p = q; c.pat = now; }
-      if (ls && (ls.units || ls.reviews)) { c.ls = ls; c.lat = now; }
-      var s = JSON.stringify(c);
-      if (s.length > PROG_MAX_LEN) { delete c.ls; delete c.lat; s = JSON.stringify(c); }   // 단원 값이 너무 크면 숫자만 저장
-      try { localStorage.setItem(progCache.name(k), s); } catch (e) { /* 칸이 모자람: 저장 안 함(답 줄이 먼저) */ }
-    },
-    drop: function (k) { try { localStorage.removeItem(progCache.name(k)); } catch (e) { /* 무시 */ } }
-  };
+  var progCache = U.progCache;   // 12/07 ui.js 로 옮김 (허브 me.html 과 같이 씀). 저장 이름·꼴 그대로
   App.prototype.progCache = progCache;
   function agoText(at) {
     var m = Math.max(0, Math.round((Date.now() - at) / 60000));

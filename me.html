@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#F6F7FB">
 <link rel="manifest" href="manifest-me.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=20261207225608">
+<link rel="stylesheet" href="app.css?v=20261207232926">
 <style>
 /* T109 학생 허브: 링크 하나 → 오늘 과제 · 수업(화이트보드) · 단어 카드. 토큰은 app.css :root (앱 디자인 언어) */
 .hub { max-width: 480px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 20px 40px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -59,8 +59,8 @@
 </head>
 <body>
 <div id="app" class="hub" aria-live="polite"></div>
-<script src="config.js?v=20261207225608"></script>
-<script src="ui.js?v=20261207225608"></script>
+<script src="config.js?v=20261207232926"></script>
+<script src="ui.js?v=20261207232926"></script>
 <script>
 (function () {
   'use strict';
@@ -169,12 +169,17 @@
     } catch (e) { return null; }
   }
   var todoBusy = false;
-  function todoRefresh() {   // 바탕(날 목록·달력)이 없거나 30분 넘음 → 읽기 둘을 차례로 (서버에 겹치지 않게). 쓰기 없음
-    if (todoBusy || !U || !U.todo || !U.todo.stale(k)) return;
+  /* 12/07 (선생님 "속도를 최대한 빠르게") progress·lessons 를 동시에 (예전: progress 를 받은 뒤에야 lessons). 받은 값은 남은 과제 바탕(U.todo)과
+     진척 화면 저장본(U.progCache, ui.js)에 같이 넣음 → 허브를 한 번 연 뒤 Progress 는 서버를 기다리지 않고 바로 열림. 진척 저장본이 없을 때도 받음. 쓰기 없음 */
+  function todoRefresh() {
+    var pc = U && U.progCache;
+    if (todoBusy || !U || !U.todo || !(U.todo.stale(k) || (pc && !PREVIEW && !pc.get(k)))) return;
     todoBusy = true;
-    call('student.progress').then(function (p) {
-      return call('student.lessons').then(function (l) { U.todo.setBase(k, l, p); if (lastHub) render(lastHub); });
-    }).then(function () { todoBusy = false; }, function () { todoBusy = false; });
+    var p = call('student.progress'), l = call('student.lessons');
+    p.then(function (x) { if (pc && x) pc.put(k, x, null); }, function () {});
+    l.then(function (x) { if (pc && x) pc.put(k, null, x); }, function () {});
+    Promise.all([p, l]).then(function (r) { U.todo.setBase(k, r[1], r[0]); if (lastHub) render(lastHub); })
+      .then(function () { todoBusy = false; }, function () { todoBusy = false; });
   }
   function render(d) {
     lastHub = d;
