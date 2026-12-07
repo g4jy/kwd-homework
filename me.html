@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#F6F7FB">
 <link rel="manifest" href="manifest-me.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=20261206051600">
+<link rel="stylesheet" href="app.css?v=20261207153954">
 <style>
 /* T109 학생 허브: 링크 하나 → 오늘 과제 · 수업(화이트보드) · 단어 카드. 토큰은 app.css :root (앱 디자인 언어) */
 .hub { max-width: 480px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 20px 40px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -26,6 +26,7 @@
 .hub-bar { height: 6px; border-radius: 3px; background: var(--surface-2); margin-top: 8px; overflow: hidden; }
 .hub-bar u { display: block; height: 100%; background: var(--accent); text-decoration: none; }
 .hub-t .hub-late { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.4; color: var(--warn); margin-top: 4px; }
+.hub-t .hub-got { font-size: 14px; line-height: 1.4; color: var(--ink-2); margin-top: 4px; }
 .hub-late i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
 .hub-tile.off { opacity: .55; pointer-events: none; }
 /* 12/06 남은 과제: 큰 칸 아래 작은 글자 링크 (오늘 것 하기 · 무엇부터) */
@@ -58,8 +59,8 @@
 </head>
 <body>
 <div id="app" class="hub" aria-live="polite"></div>
-<script src="config.js?v=20261206051600"></script>
-<script src="ui.js?v=20261206051600"></script>
+<script src="config.js?v=20261207153954"></script>
+<script src="ui.js?v=20261207153954"></script>
 <script>
 (function () {
   'use strict';
@@ -159,6 +160,14 @@
       return U.todo.list(k, { id: dc.d.day.dayset_id, date: dc.d.day.local_date });
     } catch (e) { return null; }
   }
+  function lastDone() {
+    try {
+      if (!U || !U.todo || !U.todo.lastDone) return null;
+      var dc = U.dayCache ? U.dayCache.get(k) : null;
+      if (!dc || !(U.dayCache.usable ? U.dayCache.usable(dc) : false)) return null;
+      return U.todo.lastDone(k, { id: dc.d.day.dayset_id, date: dc.d.day.local_date });
+    } catch (e) { return null; }
+  }
   var todoBusy = false;
   function todoRefresh() {   // 바탕(날 목록·달력)이 없거나 30분 넘음 → 읽기 둘을 차례로 (서버에 겹치지 않게). 쓰기 없음
     if (todoBusy || !U || !U.todo || !U.todo.stale(k)) return;
@@ -191,6 +200,10 @@
       if (st === 'doing') extra = '<div class="hub-bar" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><u style="width:' + pct + '%"></u></div>';
     }
     if (nOv > 0) extra += '<div class="hub-late" data-act="hub-late"><i></i>' + nOv + (nOv === 1 ? ' earlier task left' : ' earlier tasks left') + '</div>';
+    else if (!first) {   // 12/07 S159: 앞 날 세트를 다 냈으면 '받음' 한 줄 (다음 날 아침 '안 낸 것'처럼 보이지 않게). 밀린 날이 있으면 안 보임
+      var got = lastDone();
+      if (got) extra += '<div class="hub-got" data-act="hub-got">' + esc(U.todo.day(got.date)) + ' homework received</div>';
+    }
     var ns = (d.flashcard_sets || []).length;
     var sp = get('kwd_shared_progress_v1') || {}, spBits = [];
     if (sp.hw_streak) spBits.push(sp.hw_streak + '-day streak');

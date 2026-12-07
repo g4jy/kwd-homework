@@ -950,6 +950,18 @@
       });
       return { rows: rows, scan: scan };
     };
+    /** 12/07 (S159: "보냈는데 다음 날 안 보낸 것으로 나옴") 지금 세트 바로 앞 날(최근 3일 안)을 다 냈으면 {id, date} · 아니면 null.
+     *  다 냄 = 달력 on_time/late (서버가 받음) 또는 이 기기 저장본에서 남음 0·건너뜀 0. 바탕 없으면 null */
+    T.lastDone = function (k, cur) {
+      var b = T.base(k); if (!b || !b.days || !cur || !cur.date) return null;
+      var cal = b.cal || {}, m = T.stats(k), last = null;
+      Object.keys(b.days).forEach(function (id) { var dt = b.days[id]; if (id !== cur.id && dt < cur.date && (!last || dt > last.date)) last = { id: id, date: dt }; });
+      if (!last || last.date < minus(cur.date, 3)) return null;
+      var c = cal[last.date], x = m[last.id];
+      if (c === 'on_time' || c === 'late') return last;
+      if (x && x.d === last.date && x.n && !x.l && !x.s) return last;
+      return null;
+    };
     /** 남은 줄 한 줄 글: 'Not started' · '3 left · 2 skipped' · 'Started' */
     T.meta = function (r) {
       if (r.st === 'new') return U.tx('Not started', '아직 안 함', 2);
