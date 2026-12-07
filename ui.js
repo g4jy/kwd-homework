@@ -1284,20 +1284,33 @@
    *  - days = 화면이 가진 세트 값: 그 세트에 과제·단계가 아직 없으면 보내지 않고 이 판은 넘김(서버 거절 기록을 쌓지 않게)
    *  - 보낼 줄(mem)이 비고 보내는 중이 아닐 때만 (아니면 줄이 빈 뒤 flush 가 다시 부름). 한 번에 U.REVIVE_MAX 개
    *  - 같은 client_id 로 보냄 → 서버가 이미 받았으면 dup(한 번만 저장) · 'already submitted' = 그 단계는 서버에 답이 있음 → 줄에서 뺌
-   *  - 인터넷·서버 바쁨 = 판을 적지 않음(다음 확인 때 다시) · 저장된 것이 있으면 짧은 알림 한 번 + 서버 기록 'revived' */
-  U.Outbox.prototype.revive = function (v, days) {
+   *  - 인터넷·서버 바쁨 = 판을 적지 않음(다음 확인 때 다시) · 저장된 것이 있으면 짧은 알림 한 번 + 서버 기록 'revived'
+   *  - 12/07b ook = 가장 최근 student.today·student.ver 응답의 orphan_ok (1 = 세트에서 빠진 과제·단계의 답도 서버가 따로 받음, 옛 서버 = 칸 없음).
+   *    켜져 있으면 '세트에 없으면 안 보냄' 거름을 건너뜀 · 처음 알게 된 때 한 번은 이 판에서 넘긴 답(try_v = 지금 판)도 대상(배포 직후 같은 판에서도 나감).
+   *    서버가 orphan:1 로 받으면 저장된 것(알림 수에 넣음, 서버 기록에 orphan 수 따로). 세트에 있던 적 없는 과제는 서버가 전처럼 거절 → 다음 판까지 기다림.
+   *    ook 를 안 주면(undefined) 앞에서 안 값 그대로 */
+  U.Outbox.prototype.revive = function (v, days, ook) {
     var self = this;
     if (v) this.ver = v;
+    if (ook !== undefined) {
+      this.orphanOk = !!ook;
+      if (!ook && this.meta.ook) { delete this.meta.ook; U.store.set(this.metaKey, this.meta); }   // 옛 서버로 돌아감 → 다음에 다시 켜지면 또 한 번 처음
+    }
     if (!v || U.PREVIEW || !this.lost.length) return Promise.resolve(null);
-    if (this._reviving || this.busy || this.mem.length) { this._revArgs = [v, days]; return Promise.resolve(null); }
+    if (this._reviving || this.busy || this.mem.length) { this._revArgs = [v, days, ook]; return Promise.resolve(null); }
     this._revArgs = null;
+    var ok2 = !!this.orphanOk;
+    if (ok2 && !this.meta.ook) {   // 처음 알게 됨: 이 판에서 넘긴·거절된 답을 다시 대상으로 (끊겨도 다음 부름 때 다시 대상)
+      this.lost.forEach(function (it) { if (it.try_v === v) it.try_v = null; });
+      this.meta.ook = Date.now(); U.store.set(this.metaKey, this.meta);
+    }
     var known = {}; (days || []).forEach(function (d) { if (d && d.dayset_id && d.tasks) known[d.dayset_id] = d; });
     var inQ = {}; this.mem.concat(this.failed).forEach(function (it) { var c = it.payload && it.payload.client_id; if (c) inQ[c] = 1; });
     var pick = [], skip = 0;
     this.lost.forEach(function (it) {
       var p = it.payload || {};
       if (pick.length >= U.REVIVE_MAX || it.try_v === v || (p.client_id && inQ[p.client_id]) || (U.adv && U.adv.holds(p))) return;
-      var d = known[p.dayset_id];
+      var d = ok2 ? null : known[p.dayset_id];   // 12/07b 받는 서버면 거르지 않음
       if (d) {
         var t = d.tasks.filter(function (x) { return x.task_id === p.task_id; })[0];
         if (!t || (it.action === 'student.step' && !(t.steps || []).some(function (s) { return s.step_id === p.step_id; }))) { it.try_v = v; skip++; return; }
@@ -1306,9 +1319,9 @@
     });
     if (!pick.length) { if (skip) this.save(); return Promise.resolve({ saved: 0, dup: 0, kept: this.lost.length, skip: skip }); }
     this._reviving = true;
-    var res = { saved: 0, dup: 0, kept: 0, skip: skip }, done = [], stop = false;
+    var res = { saved: 0, dup: 0, kept: 0, skip: skip, orphan: 0 }, done = [], stop = false;
     var settle = function (it, r) {
-      if (r.ok) { done.push(it); res.saved++; return; }
+      if (r.ok) { done.push(it); res.saved++; if (r.data && r.data.orphan) res.orphan++; return; }
       var m = String(r.error || '');
       if (/already submitted/.test(m)) { done.push(it); res.dup++; return; }
       it.try_v = v; it.err = m.slice(0, 80); it.rv = (it.rv || 0) + 1; it.rv_at = Date.now(); res.kept++;
@@ -1323,7 +1336,7 @@
     one.forEach(function (it) {
       chain = chain.then(function () {
         if (stop) return;
-        return U.call(it.action, it.payload, true).then(function () { settle(it, { ok: true }); }, function (e) { if (transient(e)) stop = true; else settle(it, { ok: false, error: e.message }); });
+        return U.call(it.action, it.payload, true).then(function (x) { settle(it, { ok: true, data: x }); }, function (e) { if (transient(e)) stop = true; else settle(it, { ok: false, error: e.message }); });
       });
     });
     return chain.catch(function () { stop = true; }).then(function () {
@@ -1333,11 +1346,11 @@
       res.left = self.lost.length;
       if (done.length) {
         var p = done[0].payload || {};
-        U.clientLog(p.key, 'revived', { n: done.length, err: 'saved=' + res.saved + ' dup=' + res.dup + ' kept=' + res.kept + ' left=' + res.left, dayset_id: p.dayset_id, task_id: p.task_id, step_id: p.step_id });
+        U.clientLog(p.key, 'revived', { n: done.length, err: 'saved=' + res.saved + ' orphan=' + res.orphan + ' dup=' + res.dup + ' kept=' + res.kept + ' left=' + res.left, dayset_id: p.dayset_id, task_id: p.task_id, step_id: p.step_id });
         if (res.saved && document.body) U.toast(U.tx(res.saved + (res.saved > 1 ? ' earlier answers' : ' earlier answer') + ' saved.', '전에 저장 못 한 답 ' + res.saved + '개를 저장했어요.'));
       }
       if (self.onRevived) self.onRevived(res);
-      if (self._revArgs) { var a = self._revArgs; self._revArgs = null; self.revive(a[0], a[1]); }
+      if (self._revArgs) { var a = self._revArgs; self._revArgs = null; self.revive(a[0], a[1], a[2]); }
       return res;
     });
   };
@@ -1390,7 +1403,7 @@
   };
   U.Outbox.prototype.flush = function () {
     var self = this;
-    if (!this.busy && !this.mem.length && this._revArgs && !this._reviving) { var ra = this._revArgs; this.revive(ra[0], ra[1]); }   // 12/07 줄이 빈 뒤 미뤄 둔 다시 보내기
+    if (!this.busy && !this.mem.length && this._revArgs && !this._reviving) { var ra = this._revArgs; this.revive(ra[0], ra[1], ra[2]); }   // 12/07 줄이 빈 뒤 미뤄 둔 다시 보내기
     if (this.busy || !this.mem.length) return;
     if (U.adv && U.adv.holds(this.mem[0].payload)) return this.kickAdv(false);   // 11/23b 넘기는 중인 새 세트의 답: 넘기기·새 세트 받기가 끝나면 보냄 (그 화면이 flush 를 부름 · 15초 타이머) · 12/04 넘기기가 실패했으면 다시
     this.busy = true;
