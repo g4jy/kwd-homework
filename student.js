@@ -163,7 +163,7 @@
     };
     var p = drew && !n && !tk && !mk ? U.call('student.ver', { key: this.key }, true).then(function (r) {
       if ((self._gen || 0) !== gen) return;
-      if (r && r.v && r.v === c.v) { if (window.KWD_PERF) window.KWD_PERF.ver_same = true; return self.afterServer(c.d, true); }
+      if (r && r.v && r.v === c.v) { if (window.KWD_PERF) window.KWD_PERF.ver_same = true; self._verSeen = r.v; return self.afterServer(c.d, true); }
       return full();
     }, function () { return full(); }) : full();
     return p.then(function () { if (window.KWD_PERF) window.KWD_PERF.server_ms = Date.now() - t0; else window.KWD_PERF = { cache: false, first_ms: Date.now() - t0 }; }, function (e) {
@@ -230,6 +230,8 @@
     this.fromServer = true; this._srvAt = Date.now();   // 11/23 서버 값으로 확인한 때 ('다음 과제 받기' 전에 옛 화면인지 판단)
     this.sendOpen(d);
     this.watchDay(); this.box.report(this.key);   // T146zy 날 바뀜 감시 · 오래 못 보낸 답 서버에 알림
+    // 12/07 서버의 이 학생 자료 판을 알았음 → 간직한 '저장 못 한 답'을 판마다 한 번 다시 보냄 (ui.js Outbox.revive)
+    if (!U.PREVIEW && d) this.box.revive(verOnly ? this._verSeen || d.ver : d.ver, [d.day, this.day]);
     // 알림·이메일의 'Too busy today 😭' 링크(&busy=1) — 한 번 누른 것으로 끝 (화면에서 되돌리기 가능)
     if (U.qs('busy') === '1' && !self.busyDone) {
       self.busyDone = true;
