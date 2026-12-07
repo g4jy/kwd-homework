@@ -713,14 +713,16 @@
     if (t.steps.some(function (x) { return isWaiting(x.sub); })) body.appendChild(el('div', { class: 'res wait', style: { marginTop: '10px' } }, U.tx('Sent. Dongjae is checking it and will reply here.', '보냈어요. 선생님이 확인 중이에요.')));
     if (finished(t)) body.appendChild(this.modelBox(t));
     (t.card_feedback || []).forEach(function (f) { body.appendChild(self.feedbackBox(f)); });
-    if (t.type === 'mission') { var rep = null; t.steps.forEach(function (s) { if (s.sub && s.sub.auto && s.sub.auto.mission_report) rep = s.sub.auto.mission_report; }); if (rep) body.appendChild(missionReport(rep)); }
+    if (t.type === 'mission') { var rep = null; t.steps.forEach(function (s) { if (s.sub && s.sub.auto && s.sub.auto.mission_report) rep = s.sub.auto.mission_report; }); var mr = rep ? missionReport(rep, t) : null; if (mr) body.appendChild(mr); }   // 12/08 줄이 모두 비면 상자 없음
     var next = this.day.tasks.filter(function (x) { return x.task_id !== t.task_id && !finished(x); })[0];
     if (finished(t) && next) body.appendChild(el('div', { class: 'actions' }, el('span', { class: 'grow' }), btn('Next: ' + (TYPE[typeKey(next)] || '') + ' ›', 'ghost sm', function () { self.toggle(next.task_id); }, { 'data-act': 'next' })));
     if (!finished(t)) body.appendChild(this.skipRow(t));
     return body;
   };
-  function missionReport(r) {
+  function missionReport(r, t) {   // 12/08 t = 그 과제(있으면): 초록 낱말(targets) 없는 미션은 '그 밖' 줄만 · 보일 줄이 없으면 빈 조각(상자 없음 · student-v2.js 가 바로 appendChild 해도 안 죽음)
     function row(ic, label, xs) { return xs && xs.length ? el('div', {}, ic + ' ' + label + ': ', el('b', { lang: 'ko' }, xs.join(', '))) : null; }
+    if (t && !(t.targets || []).length) r = { other: r.other };
+    if (![r.used, r.tried, r.not_tried, r.other].some(function (xs) { return xs && xs.length; })) return document.createDocumentFragment();
     return el('div', { class: 'res ok', style: { marginTop: '10px' }, 'data-act': 'mission-report' }, el('div', { class: 'tiny' }, U.tx('Mission report', '미션 결과')),
       row('✓', U.tx('Used well', '잘 썼어요'), r.used), row('△', U.tx('Tried — small error', '써 봤어요 (작은 실수)'), r.tried), row('○', U.tx('Not tried yet', '아직 안 썼어요'), r.not_tried), row('•', U.tx('Other', '그 밖'), r.other));
   }

@@ -817,7 +817,7 @@
       var a = st.sub.auto || {};
       if (a.comment_en) drafts.push(a.comment_en);
       (a.issues || []).forEach(function (is) { if (is.note_en) drafts.push(is.note_en); });
-      if (a.mission_report) drafts.push('Mission: used ' + (a.mission_report.used || []).join(', ') + '; try next time: ' + (a.mission_report.not_tried || []).join(', ') + '.');
+      if (a.mission_report && ((a.mission_report.used || []).length || (a.mission_report.not_tried || []).length)) drafts.push('Mission: used ' + (a.mission_report.used || []).join(', ') + '; try next time: ' + (a.mission_report.not_tried || []).join(', ') + '.');   // 12/08 두 목록이 다 비면(초록 낱말 없는 미션) 초안 줄 없음
     });
     var uniq = drafts.filter(function (v, i, arr) { return arr.indexOf(v) === i; }).slice(0, 3).join(' ');
     var panel = el('div', { class: 'approve', 'data-act': 'approve-panel' });
@@ -877,7 +877,8 @@
     if (st.kind === 'read') box.appendChild(el('div', { class: 'small' }, '뜻을 본 낱말: ', (s.answer.looked_up || []).join(', ') || '없음', s.answer.marked ? ' · 모르겠어요 ' + s.answer.marked + '개' : ''));
     if (aud.transcript) box.appendChild(el('div', { class: 'small', style: { marginTop: '6px' } }, 'AI 받아쓰기: ', aud.target ? U.diffNode(aud.transcript, aud.target) : el('span', { lang: 'ko' }, aud.transcript), aud.similarity !== undefined && aud.similarity !== null ? el('span', { class: 'tiny' }, '  일치 ' + U.pct(aud.similarity)) : null));
     if (a.ocr_text) box.appendChild(el('div', { class: 'small', style: { marginTop: '4px' } }, a.typed ? '맞춤 비교: ' : 'AI 가 읽은 글씨: ', U.diffNode(a.ocr_text, a.corrected || a.target || a.ocr_text), a.confidence !== undefined ? el('span', { class: 'tiny' }, '  확신 ' + U.pct(a.confidence)) : null));
-    if (a.mission_report) box.appendChild(el('div', { class: 'small' }, '미션: ✓ ' + (a.mission_report.used || []).join(', ') + ' · △ ' + (a.mission_report.tried || []).join(', ') + ' · ○ ' + (a.mission_report.not_tried || []).join(', ') + ((a.mission_report.other || []).length ? ' · 기타 ' + a.mission_report.other.join(', ') : '')));
+    var mrLine = a.mission_report ? [['✓', 'used'], ['△', 'tried'], ['○', 'not_tried'], ['기타', 'other']].filter(function (x) { return (a.mission_report[x[1]] || []).length; }).map(function (x) { return x[0] + ' ' + a.mission_report[x[1]].join(', '); }).join(' · ') : '';   // 12/08 빈 목록은 안 넣음, 다 비면 줄 없음
+    if (mrLine) box.appendChild(el('div', { class: 'small' }, '미션: ' + mrLine));
     if (s.grade_status === 'ai_held' && (st.kind === 'hand' || st.kind === 'ko_answer' || st.kind === 'type_en')) {
       var inp = U.textInput({ value: a.corrected || a.ocr_text || '', lang: st.kind === 'type_en' ? 'en' : 'ko', noAssist: true, placeholder: '고친 문장', onChange: function (v) { edits[s.submission_id] = { corrected: v }; } });
       box.appendChild(el('div', { class: 'kv', style: { margin: '6px 0 0' } }, el('dt', {}, 'AI 점수'), el('dd', {}, U.pct(a.score) + ((a.issues || []).length ? ' · ' + a.issues.map(function (x) { return x.type + (x.original ? ' (' + x.original + '→' + x.fix + ')' : ''); }).join(', ') : '')),
