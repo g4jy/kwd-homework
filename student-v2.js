@@ -1157,7 +1157,7 @@
     var self = this;
     if (this._todoBase) return this._todoBase;
     var p = this._todoBase = Promise.all([U.call('student.progress', { key: this.key }, true), U.call('student.lessons', { key: this.key }, true)]).then(function (r) {
-      U.todo.setBase(self.key, r[1], r[0]); return true;
+      U.todo.setBase(self.key, r[1], r[0]); progCache.put(self.key, r[0], r[1]); return true;
     }, function () { return false; });
     p.then(function () { setTimeout(function () { if (self._todoBase === p) self._todoBase = null; }, 60000); });
     return p;
@@ -1207,45 +1207,143 @@
   };
 
   /* ---------- ③ 진척: 숫자 3개 + 막대 1개 + 접힌 행 2개 ---------- */
+  /* 12/07 (선생님 "속도를 최대한 빠르게", HW_TRACK 5번) 진척 화면도 '기기 저장본 먼저, 뒤에서 새로 받기'.
+   * 저장: hw_prog_<키 해시> = {v, h, p 진척(student.progress), pat, ls 단원(student.lessons), lat}. 키 값 자체는 이름에 안 씀(되돌릴 수 없는 해시).
+   * 저장본이 있으면 바로 그리고(언제 것인지 작게), student.progress·student.lessons 를 동시에 뒤에서 받아 바뀐 칸만 바꿔 끼움.
+   * 저장본이 없으면 빈 칸(뼈대)을 바로 보이고 오는 것부터 채움. 서버가 끊기면 저장본 그대로 + '업데이트 못 함' 한 줄. 미리 보기(#preview)는 읽지도 쓰지도 않음 */
+  var PROG_MAX_AGE = 30 * 864e5, PROG_MAX_LEN = 400000;
+  function keyHash(s) {   // cyrb53 (동기, 짧음) → 36진 글자. 저장 이름에서 학생을 가르는 데만 씀
+    var h1 = 0xdeadbeef, h2 = 0x41c6ce57, i, ch;
+    for (i = 0; i < s.length; i++) { ch = s.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  var progCache = {
+    id: function (k) { return keyHash('kwd-prog:' + String(k || '')); },
+    name: function (k) { return 'hw_prog_' + progCache.id(k); },
+    raw: function (k) {
+      if (!k || U.PREVIEW) return null;
+      var c = U.store.get(progCache.name(k), null);
+      return c && c.v === 1 && c.h === progCache.id(k) ? c : null;
+    },
+    /** 그려도 되는 저장본 (진척 값이 있고 30일 안) 또는 null */
+    get: function (k) {
+      var c = progCache.raw(k);
+      return c && c.p && typeof c.p === 'object' && Date.now() - (c.pat || 0) < PROG_MAX_AGE ? c : null;
+    },
+    /** p·ls 중 온 것만 (null = 그대로 둠) */
+    put: function (k, p, ls) {
+      if (!k || U.PREVIEW || (!p && !ls)) return;
+      var c = progCache.raw(k) || { v: 1, h: progCache.id(k) }, now = Date.now();
+      if (p) { var q = Object.assign({}, p); delete q.lessons; c.p = q; c.pat = now; }
+      if (ls && (ls.units || ls.reviews)) { c.ls = ls; c.lat = now; }
+      var s = JSON.stringify(c);
+      if (s.length > PROG_MAX_LEN) { delete c.ls; delete c.lat; s = JSON.stringify(c); }   // 단원 값이 너무 크면 숫자만 저장
+      try { localStorage.setItem(progCache.name(k), s); } catch (e) { /* 칸이 모자람: 저장 안 함(답 줄이 먼저) */ }
+    },
+    drop: function (k) { try { localStorage.removeItem(progCache.name(k)); } catch (e) { /* 무시 */ } }
+  };
+  App.prototype.progCache = progCache;
+  function agoText(at) {
+    var m = Math.max(0, Math.round((Date.now() - at) / 60000));
+    if (m < 1) return U.tx('just now', '방금', 2);
+    if (m < 60) return U.tx(m + ' min ago', m + '분 전', 2);
+    var h = Math.round(m / 60);
+    if (h < 24) return U.tx(h + ' h ago', h + '시간 전', 2);
+    var d = new Date(at);
+    return U.tx(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), (d.getMonth() + 1) + '월 ' + d.getDate() + '일', 2);
+  }
   App.prototype.renderProgress = function () {
-    var self = this;
-    this.view = 'progress'; this._prog = null;
+    var self = this, key = this.key;
+    this.view = 'progress'; this._prog = null; this._pFold = {}; this._pStamp = null; this._pPatched = 0; this._pPatchedWhat = [];
+    var gen = this._progGen = (this._progGen || 0) + 1;
     var top = el('header', { class: 'bar-top back' }, iconBtn('back', L.back, function () { self.view = 'list'; self._prog = null; self.render(); }, { 'data-act': 'close' }), el('h1', {}, L.prog));
-    this.shell(top, el('section', { class: 'screen', 'aria-busy': 'true', 'data-act': 'loading' }, el('div', { class: 'skel', style: { minHeight: '96px' } }), el('div', { class: 'skel', style: { minHeight: '200px' } }), el('div', { class: 'skel' })));
-    var slow = U.slowWatch(this.root, function () { self.renderProgress(); });   // T117
-    // 12/06 두 호출을 다 기다리지 않음: 진척(student.progress)이 오면 바로 그리고, 단원(student.lessons)은 오는 대로 채움
-    var gen = this._progGen = (this._progGen || 0) + 1, ls, lsDone = false;
-    var lp = U.call('student.lessons', { key: this.key }).then(function (x) { return x; }, function () { return null; });
-    lp.then(function (x) {
-      ls = x; lsDone = true; if (x && U.todo) U.todo.setBase(self.key, x, null);
-      if (gen === self._progGen && self._prog) { self._prog.lessons = x; if (self.view === 'progress') self.drawProgress(self._prog); }
+    var c = progCache.get(key), slow = function () {};
+    if (c) {   // 저장본 먼저 (서버를 기다리지 않음)
+      var p0 = Object.assign({}, c.p); p0.lessons = c.ls ? c.ls : undefined;
+      this._prog = p0; this._pStamp = { k: 'saved', at: c.pat }; this.drawProgress(p0);
+    } else {
+      this.shell(top, el('section', { class: 'screen', 'aria-busy': 'true', 'data-act': 'loading' }, el('div', { class: 'skel', style: { minHeight: '96px' } }), el('div', { class: 'skel', style: { minHeight: '200px' } }), el('div', { class: 'skel' })));
+      slow = U.slowWatch(this.root, function () { self.renderProgress(); });   // T117
+    }
+    var live = function () { return gen === self._progGen; };
+    var show = function () { if (self.view === 'progress') self.patchProgress(self._prog); };
+    // 두 호출을 동시에 보냄. 진척이 오면 바로 그리고, 단원은 오는 대로 채움 (12/06). 저장본을 그렸으면 뒤에서 받기(줄·알약 안 보임)
+    var bg = !!c, ls, lsDone = false;
+    U.call('student.lessons', { key: key }, bg).then(function (x) { return x; }, function () { return null; }).then(function (x) {
+      ls = x; lsDone = true;
+      if (x) { if (U.todo) U.todo.setBase(key, x, null); progCache.put(key, null, x); }
+      if (!live()) return;
+      if (self._prog) { if (x) self._prog.lessons = x; else if (self._prog.lessons === undefined) self._prog.lessons = null; show(); }
+      else if (x && self.view === 'progress') { self._prog = { _wait: 1, lessons: x }; show(); }   // 저장본 없음 + 단원이 먼저 옴: 단원부터 채움
     });
-    U.call('student.progress', { key: this.key }).then(function (p) {
-      slow(); if (gen !== self._progGen || self.view !== 'progress') return;
-      if (U.todo) U.todo.setBase(self.key, null, p);
-      p.lessons = lsDone ? ls : undefined; self._prog = p; self.drawProgress(p); },
-      function () { slow(); if (gen !== self._progGen || self.view !== 'progress') return; self.shell(top, state('wifi', L.err, 'load-error'), el('footer', { class: 'foot' }, B(L.retry, 'pri', function () { self.renderProgress(); }, { 'data-act': 'retry' }))); });
+    U.call('student.progress', { key: key }, bg).then(function (p) {
+      slow(); progCache.put(key, p, null);
+      if (U.todo) U.todo.setBase(key, null, p);
+      if (!live()) return;
+      var keep = self._prog && self._prog.lessons;
+      p.lessons = lsDone ? (ls || keep || null) : (keep || undefined);
+      self._prog = p; self._pStamp = null; show();
+    }, function (e) {
+      slow(); if (e && e.message === 'unknown key') progCache.drop(key);
+      if (!live() || self.view !== 'progress') return;
+      if (self._prog && !self._prog._wait && !(e && e.message === 'unknown key')) { self._pStamp = { k: 'fail', at: (c && c.pat) || Date.now() }; return show(); }   // 저장본 그대로 + 한 줄
+      self._prog = null;
+      self.shell(top, state('wifi', L.err, 'load-error'), el('footer', { class: 'foot' }, B(L.retry, 'pri', function () { self.renderProgress(); }, { 'data-act': 'retry' })));
+    });
+  };
+  /** 지금 진척 화면이 떠 있으면 바뀐 칸만 바꿔 끼움 (펼친 줄·스크롤 그대로). 아니면 새로 그림 */
+  App.prototype.patchProgress = function (p) {
+    var cur = this.root.querySelector('main.app[data-view="progress"] > [data-act="progress"]');
+    if (!cur) return this.drawProgress(p);
+    var self = this, nx = this.progScreen(p), olds = [].slice.call(cur.children), news = [].slice.call(nx.children), n = 0;
+    news.forEach(function (c2, i) {
+      var o = olds[i];
+      if (o && o.outerHTML === c2.outerHTML) return;
+      n++; (self._pPatchedWhat || (self._pPatchedWhat = [])).push(c2.getAttribute('data-act') || c2.className);
+      if (o) cur.replaceChild(c2, o); else cur.appendChild(c2);
+    });
+    olds.slice(news.length).forEach(function (o) { n++; cur.removeChild(o); });
+    cur.removeAttribute('aria-busy');
+    this._pPatched = (this._pPatched || 0) + n;   // 시험용: 바꿔 낀 칸 수
+    return cur;
+  };
+  /** 단원 줄 → 지금 값(뒤에서 새로 받았으면 새 값)의 그 단원 */
+  App.prototype.lessonNow = function (id) {
+    var Ls = (this._prog && this._prog.lessons) || {};
+    return (Ls.units || []).filter(function (u) { return u.unit_id === id; }).map(function (u) { return { u: u }; })[0]
+      || (Ls.reviews || []).filter(function (r) { return 'review-' + r.lesson_date === id; }).map(function (r) { return { r: r }; })[0] || null;
   };
   App.prototype.drawProgress = function (p) {
-    var self = this, DONE = { on_time: 1, late: 1, partial: 1 };
+    var self = this;
+    var top = el('header', { class: 'bar-top back' }, iconBtn('back', L.back, function () { self.view = 'list'; self._prog = null; self.render(); }, { 'data-act': 'close' }), el('h1', {}, L.prog));
+    return this.shell(top, this.progScreen(p), null);
+  };
+  App.prototype.progScreen = function (p) {
+    var self = this, DONE = { on_time: 1, late: 1, partial: 1 }, pWait = !!p._wait;
     var cal = p.calendar || [], weeks = [];
     for (var e = cal.length; e > 0 && weeks.length < 6; e -= 7) weeks.unshift(cal.slice(Math.max(0, e - 7), e));
     var cnt = weeks.map(function (w) { return w.filter(function (c) { return DONE[c.status]; }).length; });
     var thisWeek = cnt.length ? cnt[cnt.length - 1] : 0;
-    var top = el('header', { class: 'bar-top back' }, iconBtn('back', L.back, function () { self.view = 'list'; self._prog = null; self.render(); }, { 'data-act': 'close' }), el('h1', {}, L.prog));
-    var scr = el('section', { class: 'screen', 'data-act': 'progress' });
+    var scr = el('section', { class: 'screen', 'data-act': 'progress', 'aria-busy': pWait ? 'true' : null });
+    var st = this._pStamp;
+    // 언제 것인지 한 줄 (늘 첫 칸에 둠: 비었을 때도 자리를 지켜 아래 칸 순서가 그대로 → 바뀐 칸만 바꿔 낌)
+    scr.appendChild(!st ? el('p', { class: 'cap p-stamp', hidden: true, 'data-act': 'p-stamp' }) : el('p', { class: 'cap p-stamp' + (st.k === 'fail' ? ' fail' : ''), role: 'status', 'data-act': 'p-stamp', 'data-k': st.k },
+      st.k === 'fail' ? U.tx('Could not update · saved ' + agoText(st.at), '업데이트하지 못했어요 · ' + agoText(st.at) + ' 저장본', 3) : U.tx('Saved ' + agoText(st.at) + ' · updating…', agoText(st.at) + ' 저장본 · 새로 받는 중…', 3),
+      st.k === 'fail' ? el('button', { class: 'linkbtn p-stamp-retry', type: 'button', 'data-act': 'p-retry', onclick: function () { self.renderProgress(); } }, L.retry) : null));
     var lsWait = p.lessons === undefined, LsPre = p.lessons || { units: [], reviews: [] }, doneUnitsN = (LsPre.units || []).filter(function (u) { return u.total && u.done >= u.total; }).length;
     var maxUnitN = (LsPre.units || []).reduce(function (m, u) { return Math.max(m, Number(umeta(u).n || u.n || 0)); }, 0);
     var curUnitN = Math.max(doneUnitsN, maxUnitN), totalUnits = 261;
     var coursePct = Math.min(100, Math.round((curUnitN / totalUnits) * 100));
     var knownW = Number(p.words_known || 0), nextWordGoal = knownW < 50 ? 50 : knownW < 150 ? 150 : knownW < 300 ? 300 : Math.ceil((knownW + 1) / 200) * 200;
     var wordToGo = Math.max(1, nextWordGoal - knownW);
-    if (U.syncSharedProgress && !lsWait) U.syncSharedProgress({ hw_streak: p.streak || 0, hw_words_known: knownW, hw_units_done: curUnitN, hw_course_pct: coursePct, hw_week_days: thisWeek });
+    if (U.syncSharedProgress && !lsWait && !pWait) U.syncSharedProgress({ hw_streak: p.streak || 0, hw_words_known: knownW, hw_units_done: curUnitN, hw_course_pct: coursePct, hw_week_days: thisWeek });
     var sharedP = U.readSharedProgress ? U.readSharedProgress() : {};
     var crossBits = [];
     if (sharedP.fc_known) crossBits.push(U.tx('Word cards mastered: ', '단어장 외운 단어: ') + sharedP.fc_known);
     if (sharedP.fc_pct) crossBits.push(U.tx('Path: ', '코스 진행률: ') + sharedP.fc_pct + '%');
-    if (lsWait) scr.appendChild(el('div', { class: 'skel', style: { minHeight: '112px' }, 'data-act': 'p-goal-wait' }));
+    if (lsWait || pWait) scr.appendChild(el('div', { class: 'skel', style: { minHeight: '112px' }, 'data-act': 'p-goal-wait' }));
     else scr.appendChild(el('div', { class: 'card2 goal-card', 'data-act': 'p-goal-card' },
       el('div', { class: 'goal-head' },
         el('b', {}, U.tx('Course progress · Korean Lv.1–500', '전체 한국어 과정 진도 (261단원)')),
@@ -1256,16 +1354,18 @@
         el('span', {}, U.tx('Units reached: ', '도달 단원: ') + curUnitN + ' / ' + totalUnits),
         el('span', {}, U.tx(wordToGo + ' words to ', '다음 ') + nextWordGoal + U.tx(' milestone', '단어 목표까지 ' + wordToGo + '개'))),
       crossBits.length ? el('div', { class: 'goal-cross', 'data-act': 'p-cross-app' }, crossBits.join(' · ')) : null));
-    scr.appendChild(el('div', { class: 'card2' }, el('div', { class: 'big-n', 'data-act': 'p-streak' }, ic('flame'), String(p.streak || 0)), el('p', { class: 'cap' }, L.streak)));
-    scr.appendChild(el('div', { class: 'card2' },
+    if (pWait) { scr.appendChild(el('div', { class: 'skel', style: { minHeight: '96px' }, 'data-act': 'p-stats-wait' })); scr.appendChild(el('div', { class: 'skel', style: { minHeight: '200px' } })); }
+    else scr.appendChild(el('div', { class: 'card2' }, el('div', { class: 'big-n', 'data-act': 'p-streak' }, ic('flame'), String(p.streak || 0)), el('p', { class: 'cap' }, L.streak)));
+    if (!pWait) scr.appendChild(el('div', { class: 'card2' },
       el('div', { class: 'pair' }, el('div', {}, el('b', { 'data-act': 'p-known' }, String(p.words_known || 0)), el('p', { class: 'cap' }, L.known)),
         el('div', {}, el('b', { 'data-act': 'p-week' }, thisWeek + '/7'), el('p', { class: 'cap' }, L.week))),
       el('div', { class: 'bars', 'aria-hidden': 'true', 'data-act': 'p-bars' }, cnt.map(function (n, k) { return el('i', { class: k === cnt.length - 1 ? 'on' : '', style: { height: Math.max(4, Math.round(n / 7 * 100)) + '%' } }); })),
       el('p', { class: 'cap', style: { marginTop: '10px' } }, L.weeks)));
     var mk = this.data.marks || [];
+    var fs = this._pFold || (this._pFold = {});   // 12/07 펼친 줄은 다시 그려도(뒤에서 새 값) 그대로
     function fold(label, n, body, act, open0) {
-      var open = !!open0, box = el('div', { class: 'fold', hidden: open ? null : true, 'data-act': act + '-body' }, body);
-      var row = el('button', { class: 'row-card', type: 'button', 'aria-expanded': String(open), 'data-act': act, onclick: function () { open = !open; if (open) box.removeAttribute('hidden'); else box.setAttribute('hidden', ''); row.setAttribute('aria-expanded', String(open)); } },
+      var open = fs[act] !== undefined ? fs[act] : !!open0, box = el('div', { class: 'fold', hidden: open ? null : true, 'data-act': act + '-body' }, body);
+      var row = el('button', { class: 'row-card', type: 'button', 'aria-expanded': String(open), 'data-act': act, onclick: function () { open = !open; fs[act] = open; if (open) box.removeAttribute('hidden'); else box.setAttribute('hidden', ''); row.setAttribute('aria-expanded', String(open)); } },
         el('span', { class: 't' }, label), n !== null ? el('span', { class: 'n' }, String(n)) : null, el('span', { class: 'chev' }, ic('chev')));
       return [row, box];
     }
@@ -1277,11 +1377,12 @@
       .concat((Ls.reviews || []).slice().sort(function (a, b) { return a.lesson_date < b.lesson_date ? 1 : a.lesson_date > b.lesson_date ? -1 : 0; }).map(function (r) { return { r: r }; }));
     var uBody = items.length ? items.map(function (x) {
       var o = x.u || x.r, r = o.total ? o.done / o.total : 0;
-      return el('button', { class: 'ls-row', type: 'button', 'data-act': 'lesson', 'data-unit': x.u ? x.u.unit_id : 'review-' + x.r.lesson_date, onclick: function () { self.renderLesson(x); } },
+      var lid = x.u ? x.u.unit_id : 'review-' + x.r.lesson_date;
+      return el('button', { class: 'ls-row', type: 'button', 'data-act': 'lesson', 'data-unit': lid, onclick: function () { self.renderLesson(self.lessonNow(lid) || x); } },
         el('span', { class: 'ls-t' }, x.u ? unitLabel(x.u) : reviewLabel(x.r)), el('span', { class: 'prog' }, el('i', { style: { width: Math.round(r * 100) + '%' } })), el('span', { class: 'cap' }, o.done + '/' + o.total));
     }) : [el('div', { class: 'cap', 'data-act': lsWait ? 'p-lessons-wait' : null }, lsWait ? U.tx('Loading…', '불러오는 중…', 2) : L.noneYet)];
     scr.appendChild(el('div', { class: 'list' }, fold(L.qs, mk.length, qBody, 'p-questions'), fold(L.ls, lsWait ? null : items.length, uBody, 'p-lessons', true)));
-    return this.shell(top, scr, null);
+    return scr;
   };
 
   /* T146j 단원 이름 = 학생 언어로 ("Unit 44 · Places — 어디에 있어요?" / "44과 · 어디에 있어요?"). 내부 이름(st_·예습·MY-) 안 씀 */

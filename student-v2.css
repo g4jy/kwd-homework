@@ -411,3 +411,7 @@ html.sx.v2[data-theme="dark"] { --line-ui: #6F7A85; }
 .sx.v2 .goal-bar { height: 10px; }
 .sx.v2 .goal-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 13.5px; color: var(--ink-2); }
 .sx.v2 .goal-cross { padding-top: 8px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--ink); font-weight: 500; }
+/* 12/07 진척 화면: 저장본을 먼저 그릴 때 '언제 것인지' 한 줄 (작게) · 서버가 끊기면 '업데이트 못 함' + 다시 시도 */
+.sx.v2 .p-stamp { font-size: 13px; line-height: 1.4; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; overflow-wrap: anywhere; }
+.sx.v2 .p-stamp[hidden] { display: none; }
+.sx.v2 .p-stamp .p-stamp-retry { min-height: 44px; font-size: 13px; padding: 0 4px; }
