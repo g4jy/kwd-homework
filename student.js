@@ -42,7 +42,12 @@
     mission: '초록색 낱말을 써 보세요. 선생님이 짧은 결과를 받아요.',
     listen: '소리를 들어 보세요. 몇 번이든 다시 들을 수 있어요.'
   };
-  function how(type) { var x = U.lang() === 'ko' ? HOW_KO[type] : HOW[type]; return /^sp_(en_ko|qa)$/.test(type) ? dropHand(x) : x; }   // T125 타자로 쓰면 'by hand' 빼기
+  // 12/08 R8 초록 낱말(targets)이 없는 녹음(다음 수업 예행) = 'green words' 대신 질문에 소리 내어 답하라는 줄. targets 있는 녹음은 HOW 그대로
+  var HOW_ASK = { en: ['Answer the question out loud. Dongjae gets a short report.', 'Answer each question out loud. Dongjae gets a short report.'],
+    ko: ['질문에 소리 내어 대답하세요. 선생님이 짧은 결과를 받아요.', '질문마다 소리 내어 대답하세요. 선생님이 짧은 결과를 받아요.'] };
+  function askHow(t, ko) { return t && t.type === 'mission' && !(t.targets || []).length ? HOW_ASK[ko ? 'ko' : 'en'][(t.turns || []).length === 1 ? 0 : 1] : null; }
+  function curTask() { var a = window.KWD_APP; return a && a.day && a.cur ? (a.day.tasks || []).filter(function (x) { return x.task_id === a.cur; })[0] || null : null; }   // v2 화면은 how(type) 만 부름 = 지금 연 문항
+  function how(type, t) { var x = (type === 'mission' && askHow(t || curTask(), U.lang() === 'ko')) || (U.lang() === 'ko' ? HOW_KO[type] : HOW[type]); return /^sp_(en_ko|qa)$/.test(type) ? dropHand(x) : x; }   // T125 타자로 쓰면 'by hand' 빼기
   /** T109e 서버 단계 이름(label_en)을 설정 언어로. 한국어 글은 학생이 읽는 말로 (서버 label_ko 는 선생님용 줄임말) */
   var STEP_KO = {
     'Read the Korean aloud': '한국어를 소리 내어 읽기', 'Type the meaning in English': '뜻을 영어로 쓰기',
@@ -687,7 +692,7 @@
     if (t.type === 'listen' && t.q_en) body.appendChild(el('div', { class: 'prompt', lang: 'en', style: { marginTop: '8px', fontWeight: 600 }, 'data-act': 'dialogue-q' }, t.q_en));   // T146z 대화 확인 질문
     if (t.type === 'reading') body.appendChild(el('div', { style: { marginTop: '8px' } }, el('div', { lang: 'ko', style: { fontWeight: 700, fontSize: '18px' } }, mainTitle(t.title)), subTitle(t.title) ? el('div', { class: 'tiny' }, subTitle(t.title)) : null));
     if (t.part) body.appendChild(el('div', { class: 'chip k', style: { margin: '6px 0 2px' }, 'data-act': 'part-note' }, 'Part ' + t.part.n + ' of ' + t.part.of + (t.part.n < t.part.of ? ' · the rest comes tomorrow' : ' · finish it today')));
-    if (HOW[t.type] && !t.part) body.appendChild(el('div', { class: 'tiny' }, HOW[t.type]));
+    if (HOW[t.type] && !t.part) body.appendChild(el('div', { class: 'tiny' }, askHow(t) || HOW[t.type]));
     // 읽기: 질문에 답할 때도 글을 다시 볼 수 있게 (읽기 단계를 끝냈거나, 이틀째 부분이면)
     if (t.type === 'reading' && t.text && (!t.steps[0] || t.steps[0].kind !== 'read' || t.steps[0].sub)) {
       body.appendChild(el('details', { class: 'passage-box', 'data-act': 'passage-again', open: t.part && t.part.n > 1 && !t.steps.some(function (x) { return x.sub; }) ? true : null },
