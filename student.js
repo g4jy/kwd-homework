@@ -235,6 +235,8 @@
     this.fromServer = true; this._srvAt = Date.now();   // 11/23 서버 값으로 확인한 때 ('다음 과제 받기' 전에 옛 화면인지 판단)
     this.sendOpen(d);
     this.watchDay(); this.box.report(this.key);   // T146zy 날 바뀜 감시 · 오래 못 보낸 답 서버에 알림
+    // 12/08 서버에 닿았음 → 폰 줄에 남은 답을 바로 보냄 (전: 15초 타이머를 기다림 → 앱을 15초 안에 닫으면 며칠씩 남음. 학생 폰 답 2건 4.6일, tests/test_stuck_queue_1208.py)
+    if (!U.PREVIEW) this.box.flush();
     // 12/07 서버의 이 학생 자료 판을 알았음 → 간직한 '저장 못 한 답'을 판마다 한 번 다시 보냄 (ui.js Outbox.revive)
     // 12/07b 셋째 = 방금 받은 응답(student.ver 또는 student.today)의 orphan_ok — 빠진 과제·단계의 답도 받는 서버면 세트로 거르지 않음 (옛 서버 = 칸 없음 → 거름)
     if (!U.PREVIEW && d) this.box.revive(verOnly ? this._verSeen || d.ver : d.ver, [d.day, this.day], !!(verOnly ? this._verOk : d.orphan_ok));
