@@ -338,10 +338,10 @@
     if (answered.length && !this.dayOverride) w.appendChild(el('div', { class: 'banner', style: { background: 'var(--accent-soft)', cursor: 'default' }, 'data-act': 'marks-answered' },
       el('span', { class: 'ic' }, U.icon('bulb')), el('span', { class: 'grow small' }, el('b', {}, 'Dongjae explained ' + answered.map(function (m) { return '“' + m.text + '”'; }).slice(0, 2).join(', ')), ' — now in your review cards.')));
     if (this.dayOverride) w.appendChild(btn('← Back to today', 'ghost sm', function () { self.dayOverride = null; self.open = null; self.load(true); }, { 'data-act': 'back-today' }));
-    else (d.previous || []).filter(function (p) { return p.feedback || p.status === 'partial'; }).slice(0, 1).forEach(function (p) {
-      w.appendChild(el('button', { class: 'banner', type: 'button', style: { background: 'var(--surface-2)' }, onclick: function () { self.dayOverride = p.dayset_id; self.open = null; self.load(true); } },
-        el('span', { class: 'ic' }, U.icon(p.feedback ? 'chat' : 'clock')), el('span', { class: 'grow small' }, el('b', {}, dayName(p.local_date, d.day.local_date)), ' · ',
-          p.feedback ? p.feedback + ' comment' + (p.feedback > 1 ? 's' : '') + ' from Dongjae' : 'not finished — you can still finish it'), el('span', { class: 'chev' }, '›')));
+    else (function (pv) { var f = function (k) { return pv.filter(k)[0]; }; var one = f(function (p) { return p.feedback; }) || f(function (p) { return p.feedback_ai; }) || f(function (p) { return p.status === 'partial'; }); return one ? [one] : []; })(d.previous || []).forEach(function (p) {   // 04-16 선생님 글 → 공개된 AI 피드백(서버 TODAY_AI_FB 켜짐일 때만) → 못 끝낸 날
+      w.appendChild(el('button', { class: 'banner', type: 'button', 'data-act': p.feedback ? 'prev-teacher-fb' : p.feedback_ai ? 'prev-ai-fb' : 'prev-partial', style: { background: 'var(--surface-2)' }, onclick: function () { self.dayOverride = p.dayset_id; self.open = null; self.load(true); } },
+        el('span', { class: 'ic' }, U.icon(p.feedback || p.feedback_ai ? 'chat' : 'clock')), el('span', { class: 'grow small' }, el('b', {}, dayName(p.local_date, d.day.local_date)), ' · ',
+          p.feedback ? p.feedback + ' comment' + (p.feedback > 1 ? 's' : '') + ' from Dongjae' : p.feedback_ai ? p.feedback_ai + ' answer' + (p.feedback_ai > 1 ? 's' : '') + ' checked — tap to see the feedback' : 'not finished — you can still finish it'), el('span', { class: 'chev' }, '›')));
     });
     if (this.day.skipped_at && !this.dayOverride) { w.appendChild(this.renderRest()); this.root.appendChild(w); return; }
     if (this.day.waiting_review) w.appendChild(el('div', { class: 'banner', style: { background: 'var(--accent-soft)', cursor: 'default' }, 'data-act': 'waiting-review' },
@@ -680,7 +680,7 @@
     if (t.type === 'cards') { body.appendChild(this.renderCards(t)); if (!finished(t)) body.appendChild(this.skipRow(t)); return body; }
     if (t.type === 'diag') { body.appendChild(this.diagNode(t, function () { self.rerenderList(); })); if (!finished(t)) body.appendChild(this.skipRow(t)); return body; }
     if (t.type === 'sp_ko_en') body.appendChild(this.markable(t.ko, { cls: 'prompt-big', task_id: t.task_id, where: 'sentence' }));
-    if (t.type === 'sp_en_ko') body.appendChild(el('div', { class: 'prompt-big en', lang: 'en' }, t.en));
+    if (t.type === 'sp_en_ko') { body.appendChild(el('div', { class: 'prompt-big en', lang: 'en' }, t.en)); var lit0 = litNode(t); if (lit0) body.appendChild(lit0); }   // 05-C7 직역 둘째 줄
     if (t.type === 'sp_qa') body.appendChild(this.markable(t.q_ko, { cls: 'prompt-big', task_id: t.task_id, where: 'question' }));
     if (t.type === 'write' && t.frame_ko) body.appendChild(el('div', { 'data-act': 'short-write' }, el('div', { class: 'small', lang: 'en' }, t.prompt), el('div', { class: 'prompt-big', lang: 'ko', 'data-act': 'frame' }, t.frame_ko), t.frame_en ? el('div', { class: 'small', lang: 'en' }, t.frame_en) : null));   // T093b 짧은 쓰기
     else if (t.type === 'write') body.appendChild(el('div', { class: 'prompt-big en', lang: 'en', style: { fontSize: '17px' } }, t.prompt));
@@ -960,6 +960,11 @@
     return el('div', { class: 'doc-ideas', 'data-act': 'q-ideas' }, el('p', { class: 'doc-lbl' }, U.tx('Stuck? Pick one and write it in Korean', '떠오르지 않으면 하나 골라 한국어로 써 보세요', 2)),
       el('ul', { class: 'st-list' }, xs.map(function (x) { return el('li', { lang: 'en' }, x); })));
   }
+  /** 05-C7 직역 둘째 줄(en_lit): 자연스러운 영어와 한국어 짜임이 다를 때 'lit. …' 한 줄. 정답이 아님. 서버가 칸을 줄 때만(EN_LIT=1) */
+  function litNode(t) {
+    var x = t && String(t.en_lit || '').replace(/^\(?\s*(?:lit\.|literally)\s*/i, '').replace(/\)\s*$/, '').trim();
+    return x ? el('div', { class: 'tiny lit-line', lang: 'en', 'data-act': 'en-lit', style: { marginTop: '4px', fontStyle: 'italic', overflowWrap: 'anywhere' } }, 'lit. ' + x) : null;
+  }
   App.prototype.modelBox = function (t) {
     var mk = t.steps.some(function (s) { return s.sub; }) ? unmk(t) || {} : {};
     if (mk.m || mk.s || mk.e) { t = Object.create(t); if (t.type === 'sp_ko_en' && !(t.en_answers || []).length) t.en_answers = [mk.m]; if (t.type === 'sp_en_ko' && !(t.ko_answers || []).length) t.ko_answers = [mk.m]; if (t.type === 'sp_qa' && !t.model_a) t.model_a = mk.m; if ((t.type === 'grammar' || t.type === 'write') && !t.model) t.model = mk.m; if (t.type === 'ctx' && !t.full) { t.full = mk.m; t.sentence_en = t.sentence_en || mk.s; } if (t.type === 'listen' && !t.text_ko) { t.text_ko = mk.m; t.en = t.en || mk.e; } }
@@ -978,7 +983,7 @@
     var korean = /[가-힣]/.test(m), mLine = el('div', { class: 'model-line', 'data-act': 'model-line' }, el('span', { lang: 'ko' }, m));
     if (korean && t.type !== 'listen') ttsFind(m).then(function (id) { if (id) mLine.appendChild(speakBtn(m)); });   // T146zq 모범 답 소리 = 선생님 소리 있을 때만(R53)
     return el('div', { class: 'res wait', style: { marginTop: '10px' }, 'data-act': 'model-box' }, el('span', { class: 'tiny' }, (t.type === 'sp_qa' || t.type === 'write') ? (t.steps.some(function (s) { return s.sub && s.sub.auto && /^(error|meaning_diff)$/.test(s.sub.auto.verdict || ''); }) ? U.tx('Example answer', '답 예시') : U.tx('Another possible answer', '다른 답 예')) : t.type === 'listen' ? U.tx('What you heard', '들은 문장') : U.tx('Model answer', '모범 답')), mLine,
-      korean ? pronLine(m) : null, t.type === 'ctx' && t.sentence_en ? el('div', { class: 'tiny', lang: 'en' }, t.sentence_en) : null, t.type === 'listen' && t.en ? el('div', { class: 'tiny', lang: 'en' }, t.en) : null);
+      korean ? pronLine(m) : null, t.type === 'ctx' && t.sentence_en ? el('div', { class: 'tiny', lang: 'en' }, t.sentence_en) : null, t.type === 'sp_ko_en' ? litNode(t) : null, t.type === 'listen' && t.en ? el('div', { class: 'tiny', lang: 'en' }, t.en) : null);
   };
   /** T109e AI 한 줄 의견: 한국어 설정이면 comment_ko (채점기가 줌). 선생님이 고친 의견(edited)은 선생님 글 그대로 */
   function cmt(a) { return U.lang() === 'ko' && a.comment_ko && !a.edited ? a.comment_ko : a.comment_en; }
@@ -1786,7 +1791,7 @@
 
   window.StudentApp = {
     App: App,   // T108c: student-v2.js 가 화면만 바꿔 씀 (서버 호출·단계 처리는 그대로)
-    _h: { formsNode: formsNode, fbNode: fbNode, GROUPS: GROUPS, TYPE: TYPE, HOW: HOW, how: how, stepLabel: stepLabel, finished: finished, dayName: dayName, typeKey: typeKey, mainTitle: mainTitle, subTitle: subTitle, isWaiting: isWaiting, scene: scene, speakBtn: speakBtn, pronLine: pronLine, cardForms: cardForms, missionReport: missionReport, listenName: listenName, docParts: docParts, docHow: docHow, qBox: qBox, cueOf: cueOf, cueNode: cueNode, koTarget: koTarget },
+    _h: { formsNode: formsNode, fbNode: fbNode, GROUPS: GROUPS, TYPE: TYPE, HOW: HOW, how: how, stepLabel: stepLabel, finished: finished, dayName: dayName, typeKey: typeKey, mainTitle: mainTitle, subTitle: subTitle, isWaiting: isWaiting, scene: scene, speakBtn: speakBtn, pronLine: pronLine, cardForms: cardForms, missionReport: missionReport, listenName: listenName, docParts: docParts, docHow: docHow, qBox: qBox, cueOf: cueOf, cueNode: cueNode, koTarget: koTarget, litNode: litNode },
     mount: function (root, opts) {
       document.documentElement.classList.add('sx');   // T077 앱 디자인 (app.css 'html.sx')
       var a = new App(root, opts);

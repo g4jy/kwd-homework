@@ -124,15 +124,16 @@
     var d = this.data || {};
     if (this.dayOverride) return false;
     var sn = fbSeen();   // T125b 이미 본 선생님 코멘트는 다시 열어도 알림 점 안 띄움(선생님 11/10)
-    return !!((d.unread_notifs || []).length || (d.marks || []).some(function (m) { return m.status === 'approved' && !sn[mKey(m)]; }) || (d.previous || []).some(function (p) { return p.feedback && !sn[pKey(p)]; }));
+    return !!((d.unread_notifs || []).length || (d.marks || []).some(function (m) { return m.status === 'approved' && !sn[mKey(m)]; }) || (d.previous || []).some(function (p) { return fbN(p) && !sn[pKey(p)]; }));
   };
   /* T125b 선생님 코멘트: 본 것 기억(hw_fb_seen) + 학생이 고정한 것(hw_fb_pin, 홈 위 작은 줄). 이 기기만, 서버 0 */
-  function pKey(p) { return 'p:' + p.dayset_id + ':' + p.feedback; }
+  function pKey(p) { return 'p:' + p.dayset_id + ':' + p.feedback + (p.feedback_ai ? ':a' + p.feedback_ai : ''); }   // 04-16 AI 몫이 없으면 옛 열쇠 그대로
+  function fbN(p) { return (p.feedback || 0) + (p.feedback_ai || 0); }   // 04-16 선생님 글 + 공개된 AI 피드백(서버 TODAY_AI_FB 켜짐일 때만 옴)
   function mKey(m) { return 'm:' + (m.mark_id || m.id || m.text); }
   function fbSeen() { return U.store.get('hw_fb_seen', {}); }
-  function fbSeeAll(d) { var sn = fbSeen(); (d.previous || []).forEach(function (p) { if (p.feedback) sn[pKey(p)] = 1; }); (d.marks || []).forEach(function (m) { if (m.status === 'approved') sn[mKey(m)] = 1; }); U.store.set('hw_fb_seen', sn); }
+  function fbSeeAll(d) { var sn = fbSeen(); (d.previous || []).forEach(function (p) { if (fbN(p)) sn[pKey(p)] = 1; }); (d.marks || []).forEach(function (m) { if (m.status === 'approved') sn[mKey(m)] = 1; }); U.store.set('hw_fb_seen', sn); }
   function fbPins() { return U.store.get('hw_fb_pin', []); }
-  function fbPin(p, on) { var l = fbPins().filter(function (x) { return x.d !== p.dayset_id; }); if (on) l.unshift({ d: p.dayset_id, ld: p.local_date, n: p.feedback }); U.store.set('hw_fb_pin', l.slice(0, 3)); }
+  function fbPin(p, on) { var l = fbPins().filter(function (x) { return x.d !== p.dayset_id; }); if (on) l.unshift({ d: p.dayset_id, ld: p.local_date, n: p.feedback || p.feedback_ai || 0 }); U.store.set('hw_fb_pin', l.slice(0, 3)); }
 
   /* ---------- 불러오기: 로딩 = 빈 칸 4개, 오류 = 한 줄 + 다시 시도 ---------- */
   var oldLoad = App.prototype.load;
@@ -319,12 +320,13 @@
       earlier.length ? el('button', { class: 'linkbtn', type: 'button', 'data-act': 'todo-link', 'data-n': String(earlier.length), onclick: function () { self.openTodo(); } },
         U.tx('Earlier homework: ' + earlier.length + (earlier.length === 1 ? ' day' : ' days') + ' · What to do first', '지난 과제 ' + earlier.length + '일 · 무엇부터 할까요', 2)) : null));
     if (!this.dayOverride) {
-      var snFb = fbSeen(), unreadPrev = (d.previous || []).filter(function (p) { return p.feedback && !snFb[pKey(p)]; });
+      var snFb = fbSeen(), unreadPrev = (d.previous || []).filter(function (p) { return fbN(p) && !snFb[pKey(p)]; }), tchN = unreadPrev.filter(function (p) { return p.feedback; }).length;
       if (unreadPrev.length) {
-        var topPrev = unreadPrev[0];
-        scr.appendChild(el('button', { class: 'fb-banner', type: 'button', 'data-act': 'fb-unread-banner', onclick: function () { self.dayOverride = topPrev.dayset_id; self.view = 'list'; self.load(true); } },
+        var topPrev = unreadPrev.filter(function (p) { return p.feedback; })[0] || unreadPrev[0];
+        scr.appendChild(el('button', { class: 'fb-banner', type: 'button', 'data-act': 'fb-unread-banner', 'data-kind': tchN ? 'teacher' : 'ai', onclick: function () { self.dayOverride = topPrev.dayset_id; self.view = 'list'; self.load(true); } },
           el('span', { class: 'fb-b-ic', 'aria-hidden': 'true' }, ic('check')),
-          el('span', { class: 'fb-b-t' }, U.tx('New feedback from Dongjae (' + unreadPrev.length + ')', '선생님 새 첨삭이 도착했어요 (' + unreadPrev.length + '건)', 2)),
+          el('span', { class: 'fb-b-t' }, tchN ? U.tx('New feedback from Dongjae (' + tchN + ')', '선생님 새 첨삭이 도착했어요 (' + tchN + '건)', 2)
+            : U.tx('Your answers were checked (' + unreadPrev.length + ')', '답 확인이 끝났어요 (' + unreadPrev.length + '건)', 2)),
           el('span', { class: 'fb-b-go' }, U.tx('View', '바로 보기', 1), ' ›')));
       }
       fbPins().filter(function (x) { return (d.previous || []).some(function (p) { return p.dayset_id === x.d; }); }).forEach(function (x) {   // T125b 📌 고정한 코멘트만 작게
@@ -971,7 +973,7 @@
   /* 단어 카드 밖 문항: 문제 + 지금 단계 하나. 단계의 「완료」 버튼은 아래 고정줄로 */
   App.prototype.promptNode = function (t) {
     if (t.type === 'sp_ko_en') return this.markable(t.ko, { cls: 'prompt2 mat2', task_id: t.task_id, where: 'sentence' });   // T146u M5 재료 상자
-    if (t.type === 'sp_en_ko') return t.form ? el('div', { class: 'pgroup' }, el('div', { class: 'prompt2 en mat2', lang: 'en' }, t.en), el('p', { class: 'dir2 form2', lang: 'en', 'data-act': 'form-hint' }, t.form)) : el('div', { class: 'prompt2 en mat2', lang: 'en' }, t.en);   // T146w C4 쓸 꼴 안내
+    if (t.type === 'sp_en_ko') { var lit2 = H.litNode ? H.litNode(t) : null; return t.form || lit2 ? el('div', { class: 'pgroup' }, el('div', { class: 'prompt2 en mat2', lang: 'en' }, t.en), lit2, t.form ? el('p', { class: 'dir2 form2', lang: 'en', 'data-act': 'form-hint' }, t.form) : null) : el('div', { class: 'prompt2 en mat2', lang: 'en' }, t.en); }   // T146w C4 쓸 꼴 안내 · 05-C7 직역 줄
     if (t.type === 'sp_qa') return this.markable(t.q_ko, { cls: 'prompt2 mat2', task_id: t.task_id, where: 'question' });
     if (t.type === 'write' && t.frame_ko) return el('div', { class: 'pgroup', 'data-act': 'short-write' }, el('p', { class: 'dir2', lang: 'en' }, t.prompt), el('div', { class: 'prompt2 mat2', lang: 'ko', 'data-act': 'frame' }, t.frame_ko), t.frame_en ? el('p', { class: 'dir2 form2', lang: 'en' }, t.frame_en) : null);   // T093b L0~1 짧은 쓰기: 할 일 → 틀(재료 상자) → 영어 뜻
     if (t.type === 'write') return el('div', { class: 'prompt2 en', lang: 'en' }, t.prompt);
@@ -1517,13 +1519,13 @@
     var ans = (d.marks || []).filter(function (m) { return m.status === 'approved'; });
     if (ans.length) rows.push(mrow('chat', L.explained + ': ' + ans.slice(0, 2).map(function (m) { return m.text; }).join(', '), null, null, 'marks-answered'));
     var sn0 = fbSeen(), pins = fbPins();   // T125b 선생님 코멘트 목록 = 코멘트 있는 지난 세트 전부(최근 8), 새것만 '새' 표시, 📌 누르면 홈 위에 작게 고정
-    (d.previous || []).filter(function (p) { return p.feedback; }).slice(0, 8).forEach(function (p) {
-      var r = mrow('chat', H.dayName(p.local_date, d.day.local_date) + ' · ' + p.feedback + ' ' + L.comments + (sn0[pKey(p)] ? '' : ' · ' + U.tx('new', '새')), null, go(function () { self.dayOverride = p.dayset_id; self.view = 'list'; self.load(true); }), 'previous');
+    (d.previous || []).filter(function (p) { return fbN(p); }).slice(0, 8).forEach(function (p) {
+      var r = mrow('chat', H.dayName(p.local_date, d.day.local_date) + ' · ' + (p.feedback ? p.feedback + ' ' + L.comments : p.feedback_ai + ' ' + U.tx('answers checked', '답 확인됨')) + (sn0[pKey(p)] ? '' : ' · ' + U.tx('new', '새')), null, go(function () { self.dayOverride = p.dayset_id; self.view = 'list'; self.load(true); }), 'previous');
       var on = pins.some(function (x) { return x.d === p.dayset_id; });
       rows.push(el('div', { class: 'fb-row' }, r, el('button', { class: 'pin-btn' + (on ? ' on' : ''), type: 'button', 'data-act': 'fb-pin', 'aria-pressed': String(on), 'aria-label': U.tx('Pin to home', '홈에 고정'),
         onclick: function (e) { var b = e.currentTarget, v = b.getAttribute('aria-pressed') !== 'true'; fbPin(p, v); b.setAttribute('aria-pressed', String(v)); b.classList.toggle('on', v); } }, '📌')));
     });
-    (d.previous || []).filter(function (p) { return !p.feedback && p.status === 'partial'; }).slice(0, 2).forEach(function (p) {
+    (d.previous || []).filter(function (p) { return !fbN(p) && p.status === 'partial'; }).slice(0, 2).forEach(function (p) {
       rows.push(mrow('clock', H.dayName(p.local_date, d.day.local_date) + ' · ' + L.notDone, null, go(function () { self.dayOverride = p.dayset_id; self.view = 'list'; self.load(true); }), 'previous'));
     });
     fbSeeAll(d);

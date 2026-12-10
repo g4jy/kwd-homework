@@ -591,13 +591,29 @@
     return ck;
   };
   /* T130c (선생님 11/10 "글자 수만이 아니라 뉘앙스까지", 전원) 헷갈리는 묶음 낱말 = 구분 뜻·뉘앙스 한 줄 (tools/nuance_hint.py → web/nu/<nn>.json).
-     표시 글 n 에는 한글 0(정답 노출 0). 고르는 규칙 = nuance_hint.pick 와 같음: 하나면 그것 · 뜻 같음 · 뜻 낱말 겹침 최대(>0) · 없으면 없음 */
-  var NU = {}, NU_STOP = ' the and for one someone something with very ';
+     표시 글 n 에는 한글 0(정답 노출 0). 고르는 규칙 = nuance_hint.pick 와 같음: 하나면 뜻이 맞을 때만(nuFits) · 뜻 같음 · 뜻 낱말 겹침 최대(>0) · 없으면 없음
+     12/10 (점검 4_낱말_내용 고칠 길 1): 묶음이 하나뿐이어도 다른 뜻(사과=apple 카드에 '사죄' 뉘앙스)이면 안 보임.
+     nuFits = 카드 뜻 낱말이 그 묶음의 뜻(e)이나 뉘앙스 앞부분(n 의 'also'·'same sound' 앞)의 낱말과 하나라도 닿음(어미 떼고 앞 4글자 이상 같음). 견줄 낱말이 없으면 보임 */
+  var NU = {}, NU_STOP = ' the and for one someone something with very ', NU_SHORT = ' to be an of in on at or it is do as by ', NU_SUF = ['ness', 'ity', 'ment', 'tion', 'sion', 'ing', 'ed', 'ly', 'es', 's', 'dom'];
   function nuNorm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim(); }
   function nuWords(s) { return (String(s || '').toLowerCase().match(/[a-z]+/g) || []).filter(function (w, i, a) { return w.length > 2 && NU_STOP.indexOf(' ' + w + ' ') < 0 && a.indexOf(w) === i; }); }
+  function nuShort(s) { return (String(s || '').toLowerCase().match(/[a-z]+/g) || []).filter(function (w) { return w.length === 2 && NU_SHORT.indexOf(' ' + w + ' ') < 0; }); }
+  function nuStem(w) {
+    for (var i = 0; i < NU_SUF.length; i++) { var s = NU_SUF[i]; if (w.slice(-s.length) === s && w.length - s.length >= 3) { w = w.slice(0, -s.length); break; } }
+    return w.length > 3 && w.slice(-1) === 'e' ? w.slice(0, -1) : w;
+  }
+  function nuNear(a, b) { a = nuStem(a); b = nuStem(b); if (a === b) return true; var s = a.length <= b.length ? a : b, l = s === a ? b : a; return s.length >= 4 && l.indexOf(s) === 0; }
+  U.nuFits = function (x, en) {
+    if (!x) return false;
+    if (nuNorm(x.e) === nuNorm(en)) return true;
+    var ws = nuWords(en); if (!ws.length) ws = nuShort(en);
+    if (!ws.length) return true;
+    var nm = String(x.n || '').split(/\b(?:also|same sound)\b/i)[0], other = nuWords(x.e).concat(nuWords(nm), nuShort(x.e + ' ' + nm));
+    return ws.some(function (a) { return other.some(function (b) { return nuNear(a, b); }); });
+  };
   U.nuPick = function (list, en) {
     if (!list || !list.length) return null;
-    if (list.length === 1) return list[0];
+    if (list.length === 1) return U.nuFits(list[0], en) ? list[0] : null;
     var ne = nuNorm(en), hit = list.filter(function (x) { return nuNorm(x.e) === ne; })[0]; if (hit) return hit;
     var ws = nuWords(en), best = null, bn = 0;
     list.forEach(function (x) { var xw = nuWords(x.e), n = ws.filter(function (w) { return xw.indexOf(w) >= 0; }).length; if (n > bn) { bn = n; best = x; } });
@@ -607,7 +623,7 @@
   U.nuance = function (ko, en) {
     ko = String(ko || '').replace(/\s*\(.*?\)\s*/g, '').trim(); if (!ko || !/[가-힣]/.test(ko)) return Promise.resolve(null);
     var k = U.cnKey(ko);
-    if (!NU[k]) NU[k] = fetch('nu/' + k + '.json', { cache: 'force-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { delete NU[k]; return {}; });
+    if (!NU[k]) NU[k] = shardGet('nu/' + k + '.json').catch(function () { delete NU[k]; return {}; });   // 12/10 cn·xe·gl 과 같이(force-cache 면 새로 올린 nu 조각이 안 보임)
     return NU[k].then(function (d) { return U.nuPick(d[ko], en); });
   };
   /** 쓴 답이 묶음의 다른 낱말이면 [ko, en, n] (띄어쓰기·끝 문장부호 무시, 해요형 '요' 꼴도) */
@@ -1375,12 +1391,22 @@
   };
   U.Outbox.prototype.onChange = function (f) { this.listeners.push(f); };
   /** T146zy 서버에 닿은 뒤 한 번: 이 기기에 10분 넘게 못 보낸 답·실패 줄이 있으면 '못 보낸 답 N개'를 서버 기록으로 (hw_save_errors 에 pending) */
+  /*   12/10 (S058 끝난 세트 답 11개) 이 보고는 보내기 전에 감 → 같은 줄을 열 때마다 똑같이 보고했고, 그 열기에서 줄이 비었는지는 몰랐음.
+   *   PENDING_REPEAT_MS = 같은 꼴(못 보낸 수·실패 수·가장 오래된 답 시각이 모두 같음)의 보고는 이 시간 안에 다시 보내지 않음 (0 = 끔: 열 때마다)
+   *   PENDING_CLEAR_LOG = 오래된 답이 있던 열기에서 보낼 줄이 비면 'pending_clear' 한 번 (보고를 건너뛴 열기도). 없으면 = 그 열기에서 못 비움 (false = 끔) */
+  U.PENDING_REPEAT_MS = 864e5;
+  U.PENDING_CLEAR_LOG = true;
   U.Outbox.prototype.report = function (key) {
     if (this._reported || U.PREVIEW) return; this._reported = true;
     var now = Date.now(), old = this.mem.filter(function (it) { return now - (it.at || 0) > 600000; }), f = this.failed.length;
     if (!old.length && !f) return;
     var p = (old[0] || this.failed[0] || {}).payload || {};
-    U.clientLog(key, 'pending', { n: old.length + f, err: 'queued=' + old.length + ' failed=' + f + ' oldest=' + Math.round((now - Math.min.apply(null, old.concat(this.failed).map(function (it) { return it.at || it.failed_at || now; }))) / 60000) + 'm', dayset_id: p.dayset_id, task_id: p.task_id, step_id: p.step_id });
+    var t0 = Math.min.apply(null, old.concat(this.failed).map(function (it) { return it.at || it.failed_at || now; }));
+    if (old.length) this._repWatch = { key: key, n: old.length, p: p };
+    var rk = this.key + '_rep', sig = old.length + '|' + f + '|' + t0, last = U.store.get(rk, null);
+    if (U.PENDING_REPEAT_MS && last && last.sig === sig && now - (last.at || 0) < U.PENDING_REPEAT_MS) return;
+    U.store.set(rk, { sig: sig, at: now });
+    U.clientLog(key, 'pending', { n: old.length + f, err: 'queued=' + old.length + ' failed=' + f + ' oldest=' + Math.round((now - t0) / 60000) + 'm', dayset_id: p.dayset_id, task_id: p.task_id, step_id: p.step_id });
   };
   U.Outbox.prototype.send = function (action, payload) {
     var self = this;
@@ -1403,6 +1429,10 @@
   };
   U.Outbox.prototype.flush = function () {
     var self = this;
+    if (!this.busy && !this.mem.length && this._repWatch) {   // 12/10 보고(report)한 오래된 답이 이 열기에서 다 나감 → 한 번 알림
+      var w = this._repWatch; this._repWatch = null;
+      if (U.PENDING_CLEAR_LOG) U.clientLog(w.key, 'pending_clear', { n: w.n, err: 'cleared=' + w.n + ' failed=' + this.failed.length, dayset_id: w.p.dayset_id, task_id: w.p.task_id, step_id: w.p.step_id });
+    }
     if (!this.busy && !this.mem.length && this._revArgs && !this._reviving) { var ra = this._revArgs; this.revive(ra[0], ra[1], ra[2]); }   // 12/07 줄이 빈 뒤 미뤄 둔 다시 보내기
     if (this.busy || !this.mem.length) return;
     if (U.adv && U.adv.holds(this.mem[0].payload)) return this.kickAdv(false);   // 11/23b 넘기는 중인 새 세트의 답: 넘기기·새 세트 받기가 끝나면 보냄 (그 화면이 flush 를 부름 · 15초 타이머) · 12/04 넘기기가 실패했으면 다시
@@ -2000,10 +2030,37 @@
   // T131b ① iOS 홈 화면 바로가기 = Safari 저장소와 따로라 기억한 키가 안 보임 → 키 있는 주소가 바로가기 주소가 되게
   // (manifest 링크를 빼면 iOS는 지금 주소로 바로가기를 만듦 · 주소에 ?k= 다시 넣음). 미리 보기·다른 기기는 그대로.
   U.IOS = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // 12/10 S027(12/02 '아이콘이 안 열리고 링크를 누르라고 나옴'): Mac 사파리 'Dock에 추가' 앱도 사파리와 저장소가 따로이고 manifest 시작 주소(?app=1)엔 열쇠가 없음 → iOS 처럼
+  U.MACSAF = !U.IOS && /Macintosh/.test(navigator.userAgent || '') && /Safari\//.test(navigator.userAgent || '') && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS|OPR/.test(navigator.userAgent || '');
   U.keepKey = function (k) {
-    if (!k || U.PREVIEW || !U.IOS) return;
+    if (!k || U.PREVIEW || !(U.IOS || U.MACSAF)) return;
     var m = document.querySelector('link[rel="manifest"]'); if (m) m.parentNode.removeChild(m);
     if (!/[?&]k=/.test(location.search)) { try { var u = new URL(location.href); u.searchParams.set('k', k); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* 옛 브라우저 */ } }
+  };
+  /** 12/10 붙여 넣은 글에서 학생 열쇠: 링크(…?k=…) 또는 열쇠만. 아니면 null */
+  U.keyFromText = function (s) {
+    s = String(s || '').trim(); if (!s) return null;
+    var m = /[?&#]k=([^&#\s]+)/.exec(s);
+    if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+    return /^k-[A-Za-z0-9_-]{6,}$/.test(s) ? s : null;
+  };
+  /** 12/10 'Link needed' 화면의 붙여 넣기 칸: 아이콘 앱(저장소가 따로)에서 링크를 한 번 붙여 넣으면 그 앱에 열쇠가 남아 다음부터 아이콘만으로 열림.
+   *  page = 'student.html' | 'me.html', btnClass = 그 화면 단추 모양 */
+  U.keyPasteBox = function (page, btnClass) {
+    var f = document.createElement('form'); f.setAttribute('data-act', 'key-paste'); f.noValidate = true;
+    f.style.cssText = 'display:flex;flex-direction:column;gap:8px;width:100%;max-width:340px;margin-top:8px';
+    f.innerHTML = '<p class="small" style="margin:0">Opened from a home screen or desktop icon? Paste the homework link here once. After that, the icon opens by itself.</p>' +
+      '<input type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your link" aria-label="Paste your homework link" style="font:inherit;padding:12px;border:1px solid var(--line,#ccc);border-radius:10px;width:100%;box-sizing:border-box">' +
+      '<button type="submit" class="' + (btnClass || 'btn primary') + '">Open</button>' +
+      '<p class="small" data-act="key-paste-bad" role="alert" hidden style="margin:0;color:var(--bad,#b3261e)">That does not look like your homework link. Please copy the whole link Dongjae sent you.</p>';
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var k = U.keyFromText(f.querySelector('input').value), bad = f.querySelector('[data-act="key-paste-bad"]');
+      if (!k) { bad.hidden = false; return; }
+      bad.hidden = true;
+      location.replace(page + '?k=' + encodeURIComponent(k));   // 그 화면이 열쇠를 이 앱 저장소에 60일 기억(쓸 때마다 연장)
+    });
+    return f;
   };
   // T131b ② 옛 탭 = 오래 숨었다 돌아오면 새 판 확인, 새 판이 들어오면(돌아온 뒤 20초 안) 한 번 다시 읽음. 답은 Outbox(폰 저장)에 남음.
   (function () {

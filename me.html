@@ -7,12 +7,15 @@
 <meta name="theme-color" content="#F6F7FB">
 <link rel="manifest" href="manifest-me.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=20261208042358">
+<link rel="stylesheet" href="app.css?v=20261210233609">
 <style>
 /* T109 학생 허브: 링크 하나 → 오늘 과제 · 수업(화이트보드) · 단어 카드. 토큰은 app.css :root (앱 디자인 언어) */
 .hub { max-width: 480px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 20px 40px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 .hub h1 { font-size: 28px; line-height: 1.2; margin: 16px 0 24px; font-weight: 700; letter-spacing: -0.01em; }
 .hub-strip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; margin: -12px 0 18px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 13.5px; font-weight: 600; align-self: flex-start; }
+/* 12/10 06-S15 이번 주 목표 한 줄 (초안): 서버 hub 값 goal.ui 가 켜질 때만 학생에게 보임 */
+.hub-goal { margin: 0 0 18px; padding: 12px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); font-size: 16px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.hub-goal small { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 2px; }
 .hub-tiles { display: flex; flex-direction: column; gap: 12px; }
 .hub-tile { display: flex; align-items: center; gap: 16px; min-height: 88px; padding: 16px 20px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line);
   color: var(--ink); text-decoration: none; -webkit-tap-highlight-color: transparent; transition: transform .12s ease; }
@@ -59,8 +62,8 @@
 </head>
 <body>
 <div id="app" class="hub" aria-live="polite"></div>
-<script src="config.js?v=20261208042358"></script>
-<script src="ui.js?v=20261208042358"></script>
+<script src="config.js?v=20261210233609"></script>
+<script src="ui.js?v=20261210233609"></script>
 <script>
 (function () {
   'use strict';
@@ -87,7 +90,7 @@
   var k = qs('k'), saved = get(SK);
   if (saved && (typeof saved !== 'object' || !saved.k || Date.now() - (saved.at || 0) > KEEP)) { put(SK, null); saved = null; }
   if (!k && !PREVIEW && saved) k = saved.k;
-  if (!k) { state('Link needed', 'Please open the link Dongjae sent you.'); return; }
+  if (!k) { state('Link needed', 'Please open the link Dongjae sent you.'); if (!PREVIEW && window.UI && UI.keyPasteBox) app.querySelector('.hub-state').appendChild(UI.keyPasteBox('me.html', 'hub-btn')); return; }   // 12/10 S027 아이콘 앱에서 막히지 않게
   if (!PREVIEW) put(SK, { k: k, at: Date.now() });
   if (!PREVIEW && window.UI && UI.keepKey) UI.keepKey(k);   // T131b iOS 바로가기 키
   if (PREVIEW) { var bar = document.createElement('div'); bar.className = 'preview-bar'; bar.textContent = '선생님 미리 보기 — 기록이 남지 않아요.'; document.body.insertBefore(bar, document.body.firstChild); }
@@ -181,6 +184,15 @@
     Promise.all([p, l]).then(function (r) { U.todo.setBase(k, r[1], r[0]); if (lastHub) render(lastHub); })
       .then(function () { todoBusy = false; }, function () { todoBusy = false; });
   }
+  /* 12/10 06-S15 '이번 주 목표' 한 줄 (초안, 꺼 둔 채). 서버 hub 값 goal = { week: '한 줄', ui: true|false }.
+     ui 가 true 일 때만 학생에게 보임(학생 확인 26번·동의 V7 뒤 서버가 켬). 선생님 미리 보기와 goal=1 시험 주소에서는 보임. 값이 없으면 아무것도 안 그림 */
+  function goalLine(d) {
+    var g = d && d.goal;
+    if (!g || typeof g.week !== 'string' || !g.week.trim()) return '';
+    if (!(g.ui === true || PREVIEW || qs('goal') === '1')) return '';
+    var w = g.week.trim(); if (w.length > 140) w = w.slice(0, 139) + '…';
+    return '<div class="hub-goal" data-act="hub-goal"><small>This week’s goal</small>' + esc(w) + '</div>';
+  }
   function render(d) {
     lastHub = d;
     var t = d.today || {}, cd = curDay();
@@ -216,7 +228,7 @@
     else if (sp.fc_known) spBits.push(sp.fc_known + ' cards mastered');
     if (sp.hw_course_pct) spBits.push('Course ' + sp.hw_course_pct + '%');
     var strip = spBits.length ? '<div class="hub-strip" data-act="hub-progress-strip">' + esc(spBits.join(' · ')) + '</div>' : '';
-    var html = '<h1>Hi, ' + esc(d.first_name || 'there') + '</h1>' + strip + '<div class="hub-tiles">' +
+    var html = '<h1>Hi, ' + esc(d.first_name || 'there') + '</h1>' + strip + goalLine(d) + '<div class="hub-tiles">' +
       tile({ act: 'hub-homework', st: st, extra: extra, icon: 'book', title: 'Homework', meta: hw, href: hwHref }) + alt +
       (d.check ? tile({ act: 'hub-check', st: d.check.done ? 'done' : '', icon: 'check', title: 'Check',   // T087c 진단 칸 (과제와 따로, 하루 한 번 약 2분)
         meta: d.check.done ? 'Done today' : d.check.ready ? 'About ' + (d.check.min || 2) + ' min · words and grammar' : 'Next check tomorrow',
