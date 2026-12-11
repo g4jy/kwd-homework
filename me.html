@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#F6F7FB">
 <link rel="manifest" href="manifest-me.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=20261211123257">
+<link rel="stylesheet" href="app.css?v=20261212005057">
 <style>
 /* T109 학생 허브: 링크 하나 → 오늘 과제 · 수업(화이트보드) · 단어 카드. 토큰은 app.css :root (앱 디자인 언어) */
 .hub { max-width: 480px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 20px 40px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -62,8 +62,8 @@
 </head>
 <body>
 <div id="app" class="hub" aria-live="polite"></div>
-<script src="config.js?v=20261211123257"></script>
-<script src="ui.js?v=20261211123257"></script>
+<script src="config.js?v=20261212005057"></script>
+<script src="ui.js?v=20261212005057"></script>
 <script>
 (function () {
   'use strict';
@@ -163,9 +163,10 @@
       return U.todo.list(k, { id: dc.d.day.dayset_id, date: dc.d.day.local_date });
     } catch (e) { return null; }
   }
-  function lastDone() {
+  function lastDone(before) {   // before = 남은 날 한 줄 {id, date} 이면 그 날 바로 앞 날 기준 (12/11)
     try {
       if (!U || !U.todo || !U.todo.lastDone) return null;
+      if (before && before.id && before.date) return U.todo.lastDone(k, { id: before.id, date: before.date });
       var dc = U.dayCache ? U.dayCache.get(k) : null;
       if (!dc || !(U.dayCache.usable ? U.dayCache.usable(dc) : false)) return null;
       return U.todo.lastDone(k, { id: dc.d.day.dayset_id, date: dc.d.day.local_date });
@@ -174,12 +175,16 @@
   var todoBusy = false;
   /* 12/07 (선생님 "속도를 최대한 빠르게") progress·lessons 를 동시에 (예전: progress 를 받은 뒤에야 lessons). 받은 값은 남은 과제 바탕(U.todo)과
      진척 화면 저장본(U.progCache, ui.js)에 같이 넣음 → 허브를 한 번 연 뒤 Progress 는 서버를 기다리지 않고 바로 열림. 진척 저장본이 없을 때도 받음. 쓰기 없음 */
-  function todoRefresh() {
+  function todoRefresh(force) {   // 12/12 hw-24 force = 서버 판이 이 기기 저장본과 달라짐(다른 기기에서 냄) → 30분을 기다리지 않고 다시 받음
     var pc = U && U.progCache;
-    if (todoBusy || !U || !U.todo || !(U.todo.stale(k) || (pc && !PREVIEW && !pc.get(k)))) return;
+    if (todoBusy || !U || !U.todo || !(force || U.todo.stale(k) || (pc && !PREVIEW && !pc.get(k)))) return;
     todoBusy = true;
     var p = call('student.progress'), l = call('student.lessons');
-    p.then(function (x) { if (pc && x) pc.put(k, x, null); }, function () {});
+    p.then(function (x) {
+      if (pc && x) pc.put(k, x, null);
+      // 12/12 hw-24 (S159) 허브 줄의 연속 일수는 진척 화면을 이 기기에서 열 때만 바뀌었음 → 다른 기기에서 한 날이 안 보임. 진척 값을 받으면 연속 일수는 바로 맞춤
+      if (x && typeof x.streak === 'number') { var sp0 = get('kwd_shared_progress_v1') || {}; if (sp0.hw_streak !== x.streak) { sp0.hw_streak = x.streak; sp0.streak_at = Date.now(); put('kwd_shared_progress_v1', sp0); } }
+    }, function () {});
     l.then(function (x) { if (pc && x) pc.put(k, null, x); }, function () {});
     Promise.all([p, l]).then(function (r) { U.todo.setBase(k, r[1], r[0]); if (lastHub) render(lastHub); })
       .then(function () { todoBusy = false; }, function () { todoBusy = false; });
@@ -221,12 +226,18 @@
       var got = lastDone();
       if (got) extra += '<div class="hub-got" data-act="hub-got">' + esc(U.todo.day(got.date)) + ' homework received</div>';
     }
+    else if (!t.rest) {   // 12/11 (흐름 03-22, S159) 밀린 날이 있어도 그 바로 앞 날을 다 냈으면 '받음' 한 줄 (X 일 세트를 X+1 일에 푸는 학생의 X+2 아침: 'Start with X+1' 만 보여 X 를 안 낸 것처럼 읽힘)
+      var gotB = lastDone(first);
+      if (gotB) extra += '<div class="hub-got" data-act="hub-got">' + esc(U.todo.day(gotB.date)) + ' homework received</div>';
+    }
     var ns = (d.flashcard_sets || []).length;
     var sp = get('kwd_shared_progress_v1') || {}, spBits = [];
-    if (sp.hw_streak) spBits.push(sp.hw_streak + '-day streak');
-    if (sp.hw_words_known) spBits.push(sp.hw_words_known + ' words learned');
+    // 12/12 hw-24 (S159) 이 기기에서 진척 화면을 연 지 3일 넘은 숫자(낱말·과정 %)는 다른 기기에서 한 것이 빠진 옛 값일 수 있어 보이지 않음 (연속 일수는 허브가 서버 값으로 맞춤)
+    var spOld = !sp.updated_at || Date.now() - sp.updated_at > 3 * 864e5;
+    if (sp.hw_streak && !(spOld && !sp.streak_at)) spBits.push(sp.hw_streak + '-day streak');
+    if (sp.hw_words_known && !spOld) spBits.push(sp.hw_words_known + ' words learned');
     else if (sp.fc_known) spBits.push(sp.fc_known + ' cards mastered');
-    if (sp.hw_course_pct) spBits.push('Course ' + sp.hw_course_pct + '%');
+    if (sp.hw_course_pct && !spOld) spBits.push('Course ' + sp.hw_course_pct + '%');
     var strip = spBits.length ? '<div class="hub-strip" data-act="hub-progress-strip">' + esc(spBits.join(' · ')) + '</div>' : '';
     var html = '<h1>Hi, ' + esc(d.first_name || 'there') + '</h1>' + strip + goalLine(d) + '<div class="hub-tiles">' +
       tile({ act: 'hub-homework', st: st, extra: extra, icon: 'book', title: 'Homework', meta: hw, href: hwHref }) + alt +
@@ -299,7 +310,7 @@
   }
   /* T146zb 첫 화면은 이 기기 저장본으로 바로 → 서버 값은 뒤에서 (바뀌면 다시 그림). 과제 화면 값(student.today)도 미리 받아 둠 → 과제 누르면 바로.
      과제 화면에서 못 보낸 제출(기기 줄)도 여기서 보냄 */
-  var HK = 'hw_hub_' + String(k).slice(0, 80), U = window.UI, hubOk = false, pend = 0, slowStop = function () {}, pf = null;
+  var HK = 'hw_hub_' + String(k).slice(0, 80), U = window.UI, hubOk = false, hubVerOk = null, pend = 0, slowStop = function () {}, pf = null;
   /* T117 과제 값을 받는 중에 Homework 를 누르면 끝날 때까지(최대 12초) 기다렸다 감: 같은 무거운 호출이 서버 잠금에서 겹치면 40초까지 늘어남 */
   app.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('[data-act="hub-homework"]');
@@ -340,7 +351,11 @@
     });
     if (U && U.dayCache) {
       var dc = U.dayCache.get(k);
-      if (!pf && !(U.dayCache.usable ? U.dayCache.usable(dc) : dc && dc.d.day.local_date === U.todayIn(dc.d.student.tz))) pf = call('student.today').then(function (d) { if (d && d.day && d.student) { U.dayCache.set(k, d); if (lastHub) render(lastHub); } }, function () {}).then(function () { pf = null; });
+      var fetchToday = function () { return call('student.today').then(function (d) { if (d && d.day && d.student) { U.dayCache.set(k, d); if (lastHub) render(lastHub); } }); };
+      if (!pf && !(U.dayCache.usable ? U.dayCache.usable(dc) : dc && dc.d.day.local_date === U.todayIn(dc.d.student.tz))) pf = fetchToday().then(null, function () {}).then(function () { pf = null; });
+      /* 12/12 hw-24 (S159 '기기마다 과제가 다름') 쓸 수 있는 저장본이 있어도 서버 판(student.ver, 시트 안 엶 ~1초)과 견줌. 다르면(다른 기기에서 내거나 다음 세트로 넘김) 오늘 값을 다시 받아 그림.
+         전: 수시 갱신 학생은 저장본을 14일까지 그대로 써서, 다른 기기가 넘긴 뒤에도 이 기기 허브는 옛 세트('All done'·'3 tasks left')를 보였음 */
+      else if (!pf && dc && !PREVIEW && !(dc.v && hubVerOk === dc.v)) pf = call('student.ver').then(function (r) { if (r && r.v && r.v === dc.v) { hubVerOk = r.v; return; } return fetchToday().then(function () { todoRefresh(true); }); }).then(null, function () {}).then(function () { pf = null; });
       if (!PREVIEW && U.Outbox) { try { new U.Outbox('s_' + k).flush(); } catch (e) { /* 다음에 과제 화면에서 */ } }
     }
   }

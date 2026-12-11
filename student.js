@@ -103,13 +103,16 @@
    *  이미 넘기는 중이면 null. 끝나면 서버 값으로 맞추고 기다리던 답을 보냄 */
   App.prototype.retryAdv = function () {
     var self = this;
-    if (this._advancing || U.PREVIEW || this.dayOverride || !U.adv) return null;
+    // 12/12 hw-23 (S058) 지난 날을 보는 중(dayOverride, 허브 'Start with …')에도 넘기기는 다시 함 (전: null → 붙잡힌 답이 그 화면에 있는 내내 안 나감).
+    //   화면은 지난 날 그대로 두고 저장본·보내기만 맞춤
+    if (this._advancing || U.PREVIEW || !U.adv) return null;
     var mk = U.adv.get(this.key); if (!mk) return null;
     var gen = this._gen || 0, run = this._advancing = U.adv.run(this.key, Object.assign({}, mk, { resume: 1 }));
     var end = function () { if (self._advancing === run) self._advancing = null; };
     run.then(function (srv) {
       end();
-      if ((self._gen || 0) === gen && !self.dayOverride && srv && srv.day && srv.student) {
+      if (self.dayOverride && srv && srv.day && srv.student) U.dayCache.set(self.key, srv);
+      else if ((self._gen || 0) === gen && srv && srv.day && srv.student) {
         U.dayCache.set(self.key, srv);
         if (self.midTask()) { self.dirty = true; self.fromServer = false; if (self.data && self.day && srv.day.dayset_id === self.day.dayset_id) self.data.next_set = srv.next_set; }
         else { self.reloaded(srv, gen, null); self.afterServer(srv); }
@@ -239,6 +242,7 @@
     this.fromServer = true; this._srvAt = Date.now();   // 11/23 서버 값으로 확인한 때 ('다음 과제 받기' 전에 옛 화면인지 판단)
     this.sendOpen(d);
     this.watchDay(); this.box.report(this.key);   // T146zy 날 바뀜 감시 · 오래 못 보낸 답 서버에 알림
+    this.advSettled(d, verOnly);
     // 12/08 서버에 닿았음 → 폰 줄에 남은 답을 바로 보냄 (전: 15초 타이머를 기다림 → 앱을 15초 안에 닫으면 며칠씩 남음. 학생 폰 답 2건 4.6일, tests/test_stuck_queue_1208.py)
     if (!U.PREVIEW) this.box.flush();
     // 12/07 서버의 이 학생 자료 판을 알았음 → 간직한 '저장 못 한 답'을 판마다 한 번 다시 보냄 (ui.js Outbox.revive)
@@ -250,6 +254,15 @@
       try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])busy=1&?/, '$1').replace(/[?&]$/, '')); } catch (e) { /* 무시 */ }
       if (!d.day.skipped_at && d.day.ratio < 0.999) self.skip(false);
     }
+  };
+  /** 12/12 hw-23 (S058) 서버가 이미 '넘기기 전 세트'(mk.from)가 아닌 세트에 있으면 넘기기는 끝난 것(다른 기기·자동 넘김·앞 요청) → 기기 표시를 지움.
+   *  전: 표시를 지우는 곳은 U.adv.run 하나뿐이고 지난 날 화면(dayOverride)으로 열면 run 을 안 불러, 그 세트 답이 몇 주씩 폰에 붙잡힘(띠는 '보내는 중…').
+   *  verOnly(저장본이 서버 판과 같다는 확인)는 세트를 새로 본 것이 아니라 건너뜀. 넘기는 중(_advancing)이면 run 이 맡음 */
+  App.prototype.advSettled = function (d, verOnly) {
+    if (verOnly || U.PREVIEW || !U.adv || this._advancing || !d || !d.day || !d.student || !d.day.dayset_id) return;
+    var mk = U.adv.get(this.key); if (!mk || mk.from === d.day.dayset_id) return;
+    U.adv.clear(this.key);
+    this.box.flush();
   };
   /** T146zy 열람 기록은 세트마다 한 번 (옛: 앱 한 번 → 날이 바뀐 탭은 새 날 열람이 안 감) */
   App.prototype.sendOpen = function (d) {

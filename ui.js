@@ -1243,19 +1243,36 @@
       self._lastS = s; self.emit();
       if (s === 'held' && !self._heldLogged && self.mem[0]) { self._heldLogged = 1; var p = self.mem[0].payload || {}; U.clientLog(p.key, 'held', { n: self.mem.length, err: 'waiting for next_set', dayset_id: p.dayset_id }); }   // 서버 기록 한 번
     }, 5000);
+    // 12/12 hw-23 (S058) 일부만 붙잡힌 줄(붙잡힌 답 + 보낼 수 있는 답)은 'held' 가 안 되어 기록이 한 줄도 없었음 → 붙잡힌 답이 3분 넘으면 한 번 기록
+    setInterval(function () {
+      if (self._heldLogged || !self.mem.length || U.PREVIEW) return;
+      var x = self.state(); if (!x.held || x.hAge <= U.HOLD_HONEST_MS) return;
+      self._heldLogged = 1; var h = self.mem.filter(function (it) { return U.adv && U.adv.holds(it.payload); })[0], p = (h && h.payload) || {};
+      U.clientLog(p.key, 'held', { n: x.held, err: 'held ' + x.held + ' of ' + x.q + ' waiting for next_set', dayset_id: p.dayset_id, task_id: p.task_id, step_id: p.step_id });
+    }, 15000);
     // T146zx 아직 못 보낸 답이 있으면 탭 닫기 전에 한 번 묻기(데스크톱 브라우저만 보임 — 답은 이 기기에 남아 다음에 열면 이어서 보냄)
     window.addEventListener('beforeunload', function (e) { if (self.mem.length && !U.PREVIEW) { e.preventDefault(); e.returnValue = ''; } });
   };
   /** T146zx 보내기 상태 하나: saving(보내는 중) · retry(다시 보내는 중, 1~2번 실패) · stuck(3번 넘게 실패 — 답은 이 폰에) · failed(서버가 안 받음) · saved(모두 저장) */
   U.Outbox.prototype.state = function () {
-    var q = this.mem.length, nf = this.failed.length, tries = this.mem.reduce(function (m, it) { return Math.max(m, it.tries || 0); }, 0);
+    var q = this.mem.length, nf = this.failed.length;
     // 12/04 held = 줄의 답이 모두 넘기기 확인을 기다리는 중이고 가장 오래된 것이 3분(U.HOLD_HONEST_MS) 넘음 → '보내는 중…'이라고 하지 않음
     var hd = q && U.adv ? this.mem.filter(function (it) { return U.adv.holds(it.payload); }) : [];
-    var hAge = hd.length === q && q ? Date.now() - Math.min.apply(null, hd.map(function (it) { return it.at || Date.now(); })) : 0;
+    // 12/12 hw-23 (S058) tries 는 보낼 수 있는 답(붙잡히지 않은 답)으로만 셈. hAge = 붙잡힌 답 가운데 가장 오래된 것 (전: 모두 붙잡혔을 때만 → 섞이면 0)
+    var free = hd.length ? this.mem.filter(function (it) { return hd.indexOf(it) < 0; }) : this.mem;
+    var tries = free.reduce(function (m, it) { return Math.max(m, it.tries || 0); }, 0);
+    var hAge = hd.length ? Date.now() - Math.min.apply(null, hd.map(function (it) { return it.at || Date.now(); })) : 0;
     var nl = this.lost.filter(function (it) { return !it.seen; }).length;
-    return { q: q, nf: nf, nl: nl, tries: tries, held: hd.length, media: this.mem.filter(function (it) { return it.payload && (it.payload.media || it.payload.media2); }).length,
-      s: nf && !q ? 'failed' : !q ? 'saved' : hAge > U.HOLD_HONEST_MS ? 'held' : tries >= 3 ? 'stuck' : tries ? 'retry' : 'saving' };
+    return { q: q, nf: nf, nl: nl, tries: tries, held: hd.length, hAge: hAge, media: this.mem.filter(function (it) { return it.payload && (it.payload.media || it.payload.media2); }).length,
+      s: nf && !q ? 'failed' : !q ? 'saved' : !free.length && hAge > U.HOLD_HONEST_MS ? 'held' : tries >= 3 ? 'stuck' : tries ? 'retry' : 'saving' };
   };
+  /** 12/12 hw-23 (S058) 줄에서 보낼 수 있는 첫 답의 자리 (넘기기 표시가 붙잡은 답은 건너뜀). 없으면 -1.
+   *  전: 맨 앞 답 하나가 붙잡히면 뒤의 다른 세트 답까지 모두 멈추고, 띠는 '보내는 중…'(실패 0)으로 남았음 */
+  U.Outbox.prototype.freeAt = function () {
+    for (var i = 0; i < this.mem.length; i++) if (!(U.adv && U.adv.holds(this.mem[i].payload))) return i;
+    return -1;
+  };
+  U.Outbox.prototype.drop = function (item) { var i = this.mem.indexOf(item); if (i >= 0) this.mem.splice(i, 1); };
   U.Outbox.prototype.emit = function () { var n = this.mem.length; this.listeners.forEach(function (f) { f(n); }); };
   U.Outbox.prototype.save = function () {
     // T146zp 폰 저장 공간이 차면 답 줄이 저장되지 않아 앱을 닫으면 사라졌음 → 다시 받을 수 있는 화면 저장본부터 비우고 다시
@@ -1389,7 +1406,7 @@
   /** 12/04 넘기기 확인을 기다리는 답이 줄 맨 앞에 있으면 넘기기를 다시 해 봄 (화면 App.retryAdv). 다시 하는 간격 15초 → 30초 → … 5분.
    *  force = 인터넷이 돌아옴·앱으로 돌아옴·'지금 보내기' → 간격 무시. 답 자체는 넘기기가 끝날 때까지 보내지 않음(먼저 보내면 새 세트 복습 카드가 빠짐) */
   U.Outbox.prototype.kickAdv = function (force) {
-    if (!this.onHeld || !this.mem.length || !U.adv || !U.adv.holds(this.mem[0].payload)) { this.advTry = 0; this.advNext = 0; return; }
+    if (!this.onHeld || !this.mem.length || !U.adv || !this.mem.some(function (it) { return U.adv.holds(it.payload); })) { this.advTry = 0; this.advNext = 0; return; }   // 12/12 맨 앞이 아니어도
     var now = Date.now();
     if (force) { this.advTry = 0; this.advNext = 0; }
     if (now < (this.advNext || 0)) return;
@@ -1426,11 +1443,13 @@
   };
   /* T146zb 소리·사진 없는 제출이 줄에 여럿이면 한 번에 (student.steps, 최대 20개) — 서버 한 번 여는 데 2~5초라 카드 10장이 50초 → 한 번 */
   U.Outbox.prototype.batch = function () {
-    if (this.noBatch || U.PREVIEW || !this.mem.length || this.mem[0].tries) return null;   // T125 한 번 실패한 답은 혼자 보냄 (묶음째 계속 막히지 않게)
+    var i0 = this.freeAt();
+    if (this.noBatch || U.PREVIEW || i0 < 0 || this.mem[i0].tries) return null;   // T125 한 번 실패한 답은 혼자 보냄 (묶음째 계속 막히지 않게)
     var out = [];
-    for (var i = 0; i < this.mem.length && out.length < 20; i++) {
+    for (var i = i0; i < this.mem.length && out.length < 20; i++) {
       var it = this.mem[i], p = it.payload || {};
-      if (it.action !== 'student.step' || p.media || p.media2 || (out.length && p.key !== out[0].payload.key) || (U.adv && U.adv.holds(p))) break;
+      if (U.adv && U.adv.holds(p)) continue;   // 12/12 붙잡힌 답은 건너뛰고 그 뒤 답을 묶음
+      if (it.action !== 'student.step' || p.media || p.media2 || (out.length && p.key !== out[0].payload.key) || it.tries) break;
       out.push(it);
     }
     return out.length > 1 ? out : null;
@@ -1443,13 +1462,15 @@
     }
     if (!this.busy && !this.mem.length && this._revArgs && !this._reviving) { var ra = this._revArgs; this.revive(ra[0], ra[1], ra[2]); }   // 12/07 줄이 빈 뒤 미뤄 둔 다시 보내기
     if (this.busy || !this.mem.length) return;
-    if (U.adv && U.adv.holds(this.mem[0].payload)) return this.kickAdv(false);   // 11/23b 넘기는 중인 새 세트의 답: 넘기기·새 세트 받기가 끝나면 보냄 (그 화면이 flush 를 부름 · 15초 타이머) · 12/04 넘기기가 실패했으면 다시
+    var i0 = this.freeAt();   // 12/12 hw-23 붙잡힌 답은 건너뛰고 보낼 수 있는 답을 보냄 (붙잡힌 답이 있으면 넘기기도 다시 해 봄)
+    if (i0 !== 0) this.kickAdv(false);
+    if (i0 < 0) return;   // 11/23b 넘기는 중인 새 세트의 답: 넘기기·새 세트 받기가 끝나면 보냄 (그 화면이 flush 를 부름 · 15초 타이머) · 12/04 넘기기가 실패했으면 다시
     this.busy = true;
     var many = this.batch();
     if (many) {
       U.call('student.steps', { key: many[0].payload.key, items: many.map(function (it) { var q = Object.assign({}, it.payload); delete q.key; return q; }) }, true).then(function (res) {
         var rs = (res && res.results) || [];
-        self.mem.splice(0, many.length); self.busy = false; self.wait = 2000; self.next = 0;
+        many.forEach(function (it) { self.drop(it); }); self.busy = false; self.wait = 2000; self.next = 0;
         many.forEach(function (it, i) {
           var r = rs[i] || { ok: false, error: 'no result' };
           if (r.ok) { if (it.resolve) it.resolve(r.data); }
@@ -1464,9 +1485,9 @@
       });
       return;
     }
-    var item = this.mem[0];
+    var item = this.mem[i0];
     U.call(item.action, item.payload, true).then(function (res) {
-      self.mem.shift(); self.busy = false; self.wait = 2000; self.next = 0; self.save();
+      self.drop(item); self.busy = false; self.wait = 2000; self.next = 0; self.save();
       if (item.resolve) item.resolve(res);
       self.flush();
     }, function (err) { self.busy = false; self.fail(item, err); });
@@ -1475,9 +1496,9 @@
     var self = this;
     (function () {
       var transient = err.server && /^server: |lock|timed out|시간/i.test(String(err.message || ''));   // 서버가 바쁨(잠금 대기) → 다시 보냄. 잘못된 요청만 버림
-      if (err.server && !transient) { self.mem.shift(); self.rejected(item, err.message); self.save(); if (item.reject) item.reject(err); self.flush(); return; }
+      if (err.server && !transient) { self.drop(item); self.rejected(item, err.message); self.save(); if (item.reject) item.reject(err); self.flush(); return; }
       item.tries++;
-      if (item.tries >= 3 && self.mem.length > 1 && self.mem[0] === item) self.mem.push(self.mem.shift());   // T125 계속 실패하는 답 하나가 뒤의 답을 막지 않게 맨 뒤로
+      if (item.tries >= 3 && self.mem.length > 1 && self.mem.indexOf(item) >= 0) { self.drop(item); self.mem.push(item); }   // T125 계속 실패하는 답 하나가 뒤의 답을 막지 않게 맨 뒤로
       self.save();
       // 화면은 '보낼 예정'으로 — T119: 앞 줄이 막혀 있어도 뒤에 쌓인 제출까지 모두 바로 '저장함'으로 (화면이 '보내는 중…'에 멈추지 않게)
       self.mem.forEach(function (it) { if (it.resolve) { it.resolve({ queued: true }); it.resolve = null; it.reject = null; } });
