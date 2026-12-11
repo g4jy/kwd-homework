@@ -9,36 +9,38 @@
   if (!SA || !SA.App) return;
   if (!(window.HW_V2 === true || /[?&]v=2(&|$)/.test(location.search))) return;
   var U = window.UI, el = U.el, App = SA.App, H = SA._h, finished = H.finished;
+  /* 12/11 HW2 새 짜임 묶음 1 (점검_1210/REDESIGN_B1B4.md). 동작을 바꾸는 값은 여기 한 곳. 되돌리기 = 옛 값으로 */
+  var CARD_SEE_MAX = 2;   // C2 틀린 낱말 카드를 이 기기에서 보는 가장 많은 번 수(첫 번 포함) = 1번 더, 그 뒤는 내일 복습. 옛 값 3. 서버로 가는 값(rating·attempts·tries)은 그대로
 
   var S = {
-    en: { today: 'Today', go: 'Continue', next: 'Next', done: 'Done', show: 'Show answer', again: 'Again', got: 'Got it', first: 'Guess first, then check',
+    en: { today: 'Today', go: 'Continue', next: 'Next', done: 'Done', show: 'Show answer', again: 'Don’t know', got: 'Know it', first: 'Guess first, then check',
       ctx: 'In a sentence', prog: 'Progress', streak: 'days in a row', known: 'words known', week: 'this week', weeks: '6 weeks', qs: 'Questions to Dongjae', ls: 'Lessons',
-      empty: 'No homework today', err: 'Could not load. Check your internet and try again.', badKey: 'This link is not valid', retry: 'Try again', back: 'Back', close: 'Close', say: 'Say it', stop: 'Stop',
-      menu: 'Menu', busy: 'Too busy today?', rest: 'Resting today', restPlanned: 'Rest day', unskip: 'Study anyway', restOk: 'Rest today', keep: 'Keep going',
-      restQ: 'Take a rest day? Your streak stays.', wait: 'Dongjae is preparing today’s homework', waitShort: 'More homework is coming', finishOld: 'Finish an earlier set',
+      empty: 'No new homework today', err: 'Could not load. Check your internet and try again.', badKey: 'Your link didn’t open', retry: 'Try again', back: 'Back', close: 'Close', say: 'Say it', stop: 'Stop',
+      menu: 'Menu', busy: 'Too busy today?', rest: 'Rest day · your streak is safe', restPlanned: 'Rest day', unskip: 'Study anyway', restOk: 'Rest today', keep: 'Keep going',
+      restQ: 'Take a rest day? Your streak stays.', wait: 'Your homework is on its way', waitShort: 'More homework is coming', finishOld: 'Finish an earlier set',
       writing: 'Writing Korean', typeCards: 'Type answers on word cards', on: 'On', off: 'Off', lang: 'Language', remind: 'Reminders',
       howWrite: 'How will you write Korean?', pad: 'On the screen', paper: 'On paper + photo', typing: 'Typing', explained: 'Dongjae explained', comments: 'comments from Dongjae', notDone: 'not finished',
-      part: 'Part', sent: 'Saved ✓ Dongjae will check it.', cardsDone: 'cards done', phrase: 'A phrase — include the particle', camHint: 'Hold your paper flat and fill the frame.', you: 'You typed', yours: 'Your answer', noMic: 'No microphone', allDone: 'All done for today', noneYet: 'Nothing yet',
-      typeHere: 'In Korean', check: 'Check', model: 'Model answer', text: 'Text', cardsN: 'cards', newW: 'New words', revW: 'Review',
-      skip: 'Skip this question', skipped: 'Skipped', skippedNote: 'You skipped this one. You can do it now.', previewNote: 'Preview — not saved',
-      skipWord: 'Skip this word', skipAll: 'Skip the whole word test', skipAllQ: 'Skip the whole word test?', skipAllNote: '{n} words are left. You can come back any time from the list: “Skipped · Redo”.',
-      skipAllOk: 'Skip all', redo: 'Redo', skippedRedo: 'Skipped · Redo', settings: 'Settings', ansEn: 'Answering in English', langQ: 'How much Korean on the screen?',
+      part: 'Part', sent: 'Sent · Dongjae will check', cardsDone: 'cards done', phrase: 'A phrase — include the particle', camHint: 'Hold your paper flat and fill the frame.', you: 'You typed', yours: 'Your answer', noMic: 'No microphone', allDone: 'Done for today', noneYet: 'Nothing yet',
+      typeHere: 'Type the Korean word', typePhrase: 'Type the Korean phrase', hint: 'Hint', more: 'More', check: 'Check', model: 'Model answer', text: 'Text', cardsN: 'cards', newW: 'New words', revW: 'Review',
+      skip: 'Skip', skipped: 'Skipped', skippedNote: 'You skipped this one. You can do it now.', previewNote: 'Preview — not saved',
+      skipWord: 'Skip this word', skipAll: 'Skip the rest of the words', skipAllQ: 'Skip the rest of the words?', skipAllNote: '{n} words are left. You can come back any time from the list: “Skipped · Try again”.',
+      skipAllOk: 'Skip all', redo: 'Try again', skippedRedo: 'Skipped · Try again', settings: 'Settings', ansEn: 'Answering in English', langQ: 'How much Korean on the screen?',
       langNote: 'Words and sentences you study are always in Korean.', ansNote: 'Used for “Translate to English” and question meanings. You can change it on each question too.',
       typeNote: 'Type the Korean word before you see the answer.', cnMore: 'Teacher’s note · more examples', tNote: 'Teacher’s note', tAlso: 'Surprising uses', tCommon: 'Common phrases', tCasual: 'Casual Korean', tEx: 'More examples', roman: 'Show romanization (ikda)', romanNote: 'Turn it off once Hangul feels easy.', recOk: 'Recorded — tap Show answer when ready',
       introT: 'Before you start', introOnce: 'You will see this only once.', start: 'Start', guardian: 'A parent or guardian has read this and agrees.',
       intro: ['Homework comes once a day, about {m} minutes. Do the items in any order.', 'You will speak (record your voice) and write Korean by hand, on screen or on paper with a photo.', 'Don’t understand something? Tap it and send it to Dongjae.', 'Only Dongjae sees your work. An AI drafts the checking and Dongjae approves it before you see it.', 'Recordings and handwriting photos are deleted after 90 days. Your scores stay.'],
       g: { preview: 'Before class', words: 'Words', ko_en: 'Translate to English', en_ko: 'Translate to Korean', qa: 'Speaking', sentence: 'Sentences', reading: 'Reading', listen: 'Listening', feedback: 'From last class', check: 'Quick check' } },
-    ko: { today: '오늘', go: '이어서', next: '다음', done: '완료', show: '답 보기', again: '다시', got: '알아요', first: '먼저 떠올리고, 눌러서 확인',
+    ko: { today: '오늘', go: '이어서', next: '다음', done: '완료', show: '답 보기', again: '몰라요', got: '알아요', first: '먼저 떠올리고, 눌러서 확인',
       ctx: '문장 속 쓰임', prog: '진도', streak: '일 연속', known: '아는 단어', week: '이번 주', weeks: '6주', qs: '동재 선생님께 한 질문', ls: '단원',
-      empty: '오늘 숙제가 없어요', err: '불러오지 못했어요. 인터넷을 확인하고 다시 시도해 주세요.', badKey: '링크가 맞지 않아요', retry: '다시 시도', back: '뒤로', close: '닫기', say: '말하기', stop: '멈춤',
-      menu: '메뉴', busy: '오늘 너무 바빠요', rest: '오늘은 쉬어요', restPlanned: '쉬는 날', unskip: '그래도 할래요', restOk: '오늘 쉬기', keep: '계속하기',
-      restQ: '오늘 쉴까요? 연속 기록은 그대로예요.', wait: '선생님이 오늘 숙제를 준비하고 있어요', waitShort: '숙제가 더 올 거예요', finishOld: '지난 숙제 마저 하기',
+      empty: '오늘 새 과제는 없어요', err: '불러오지 못했어요. 인터넷을 확인하고 다시 시도해 주세요.', badKey: '링크가 열리지 않았어요', retry: '다시 시도', back: '뒤로', close: '닫기', say: '말하기', stop: '멈춤',
+      menu: '메뉴', busy: '오늘 너무 바빠요', rest: '쉬는 날 · 연속 기록은 그대로예요', restPlanned: '쉬는 날', unskip: '그래도 할래요', restOk: '오늘 쉬기', keep: '계속하기',
+      restQ: '오늘 쉴까요? 연속 기록은 그대로예요.', wait: '과제가 곧 와요', waitShort: '숙제가 더 올 거예요', finishOld: '지난 숙제 마저 하기',
       writing: '한국어 쓰기', typeCards: '단어 카드에서 타자로 답하기', on: '켬', off: '끔', lang: '언어', remind: '알림',
       howWrite: '한국어를 어떻게 쓸까요?', pad: '화면에 쓰기', paper: '종이에 쓰고 사진', typing: '타자', explained: '선생님 설명', comments: '선생님 의견', notDone: '다 못 함',
-      part: '부분', sent: '저장됐어요 ✓ 선생님이 확인해요.', cardsDone: '장 끝', phrase: '조사까지 함께', camHint: '종이를 평평하게 두고 화면 가득 맞추세요.', you: '쓴 답', yours: '내 답', noMic: '마이크가 없어요', allDone: '오늘 숙제 끝', noneYet: '아직 없어요',
-      typeHere: '한국어로', check: '확인', model: '모범 답', text: '글', cardsN: '장', newW: '새 단어', revW: '복습',
-      skip: '이 문제 건너뛰기', skipped: '건너뜀', skippedNote: '건너뛴 문항이에요. 지금 다시 할 수 있어요.', previewNote: '미리 보기 — 저장하지 않았어요',
-      skipWord: '이 단어 건너뛰기', skipAll: '단어 시험 전체 건너뛰기', skipAllQ: '단어 시험 전체를 건너뛸까요?', skipAllNote: '남은 단어 {n}개를 건너뛰어요. 목록의 ‘건너뜀 · 다시 하기’로 언제든 돌아올 수 있어요.',
+      part: '부분', sent: '보냈어요 · 선생님이 확인해요', cardsDone: '장 끝', phrase: '조사까지 함께', camHint: '종이를 평평하게 두고 화면 가득 맞추세요.', you: '쓴 답', yours: '내 답', noMic: '마이크가 없어요', allDone: '오늘 끝', noneYet: '아직 없어요',
+      typeHere: '한국어 단어 쓰기', typePhrase: '한국어로 짧게 쓰기', hint: '힌트', more: '더 보기', check: '확인', model: '모범 답', text: '글', cardsN: '장', newW: '새 단어', revW: '복습',
+      skip: '건너뛰기', skipped: '건너뜀', skippedNote: '건너뛴 문항이에요. 지금 다시 할 수 있어요.', previewNote: '미리 보기 — 저장하지 않았어요',
+      skipWord: '이 단어 건너뛰기', skipAll: '남은 단어 건너뛰기', skipAllQ: '남은 단어를 건너뛸까요?', skipAllNote: '남은 단어 {n}개를 건너뛰어요. 목록의 ‘건너뜀 · 다시 하기’로 언제든 돌아올 수 있어요.',
       skipAllOk: '전체 건너뛰기', redo: '다시 하기', skippedRedo: '건너뜀 · 다시 하기', settings: '설정', ansEn: '영어로 답하는 방식', langQ: '화면에 한국어를 얼마나 쓸까요?',
       langNote: '공부하는 단어와 문장은 언제나 한국어예요.', ansNote: '‘영어로 옮기기’와 질문 뜻 쓰기에 써요. 문항마다 바꿀 수도 있어요.',
       typeNote: '답을 보기 전에 한국어 단어를 타자로 써요.', cnMore: '선생님 설명 · 예문 더 보기', tNote: '선생님 설명', tAlso: '뜻밖의 쓰임', tCommon: '자주 쓰는 표현', tCasual: '편한 말 · 줄임말', tEx: '예문 더 보기', roman: '로마자 보기 (ikda)', romanNote: '한글이 익숙해지면 끄는 게 좋아요.', recOk: '녹음했어요 — 준비되면 답 보기를 누르세요',
@@ -47,7 +49,7 @@
       g: { preview: '예습', words: '단어', ko_en: '영어로 옮기기', en_ko: '한국어로 옮기기', qa: '말하기', sentence: '문장', reading: '읽기', listen: '듣기', feedback: '지난 수업', check: '실력 확인' } }
   };
   /* T146a 4단계 언어 (플래시카드 앱과 같음): 1 = 버튼 · 2 = 제목 · 3 = 설명. 고른 단계 이상인 말만 한국어 */
-  var T1 = 'go next done show again got retry back close say stop check start skip keep restOk unskip redo skipWord skipAll skipAllOk on off'.split(' ');
+  var T1 = 'go next done show again got retry back close say stop check start skip hint more keep restOk unskip redo skipWord skipAll skipAllOk on off'.split(' ');
   var T2 = 'cnMore tNote tAlso tCommon tCasual tEx today prog menu settings lang writing typeCards remind ansEn g newW revW cardsN skipped skippedRedo yours model text ls qs streak known week weeks allDone empty busy rest restPlanned pad paper typing explained comments notDone'.split(' ');
   function tierOf(k) { return T1.indexOf(k) >= 0 ? 1 : T2.indexOf(k) >= 0 ? 2 : 3; }
   function mkL() { var n = U.TIER[U.level()] || 0, o = {}; Object.keys(S.en).forEach(function (k) { o[k] = n >= tierOf(k) ? S.ko[k] : S.en[k]; }); return o; }
@@ -70,6 +72,7 @@
     wifi: 'M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01M3 3l18 18', stop: 'M7 7h10v10H7z',
     clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2', moon: 'M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z',
     speaker: 'M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
+    dots: 'M4.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M16.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
     menu: 'M4 7h16M4 12h16M4 17h16', gear: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', chart: 'M4 20h16M7 17v-5M12 17V7M17 17v-8'
   };
   function ic(n) { return el('span', { class: 'ico v', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + (P[n] || '') + '"/></svg>' }); }
@@ -157,7 +160,13 @@
   App.prototype.renderError = function () {
     var self = this, msg = (this.root.querySelector('[data-act="load-error"] p') || {}).textContent || '';
     var bad = /not valid/.test(msg);
-    this.shell(el('header', { class: 'bar-top' }, el('h1', {}, L.today)), state('wifi', bad ? L.badKey : L.err, 'load-error'),
+    var st = state(bad ? 'chat' : 'wifi', bad ? L.badKey : L.err, 'load-error');
+    if (bad && U.keyPasteBox && !U.PREVIEW) {   // 12/11 HW2 A1 막다른 화면 없앰: 'Link needed' 와 같은 붙여 넣기 칸 + 새 링크 받기 한 줄 (선생님 연락 주소가 설정에 없어 단추가 아니라 글)
+      var kp = U.keyPasteBox(/student2\.html$/.test(location.pathname) ? 'student2.html' : 'student.html', 'btn pri'), kp0 = kp.querySelector('p'), ki = kp.querySelector('input');
+      if (kp0) kp0.remove(); if (ki) { ki.placeholder = U.tx('Paste your homework link', '과제 링크 붙여 넣기'); ki.setAttribute('aria-label', ki.placeholder); }
+      st.appendChild(kp); st.appendChild(el('p', { class: 'hint1', 'data-act': 'ask-new-link' }, U.tx('Ask Dongjae for a new link', '선생님께 새 링크 받기')));
+    }
+    this.shell(el('header', { class: 'bar-top' }, el('h1', {}, L.today)), st,
       bad ? null : el('footer', { class: 'foot' }, this.dayOverride ? B(L.back, 'ghost', function () { self.dayOverride = null; self.load(); }, { 'data-act': 'back-today' }) : null, B(L.retry, 'pri', function () { self.load(); }, { 'data-act': 'retry' })));
   };
 
@@ -222,7 +231,15 @@
       return { g: g, ts: ts, n: ts.filter(finished).length, r: ts.filter(realDone).length };   // 12/06 n = 넘어가기용(건너뜀 포함) · r = 정말 한 것(건너뜀 뺌)
     }).filter(function (x) { return x.ts.length; });
   };
-  function realDone(t) { return t.status === 'sent' || t.status === 'done'; }   // 12/06 건너뜀은 '끝'으로 세지 않음 (숫자·'다 했어요'에만. 다음 문항 고르기는 finished 그대로)
+  function realDone(t) { return t.status === 'sent' || t.status === 'done'; }
+  /** 12/11 HW2 B1 남은 분: 안 끝난 문항의 est(분)를 남은 단계 비율만큼 더함. est 가 없으면 0 (그때는 남은 문항 수를 보임) */
+  function minutesLeft(day) {
+    return Math.round((day.tasks || []).reduce(function (a, t) {
+      if (finished(t)) return a;
+      var n = (t.steps || []).length, d = (t.steps || []).filter(function (x) { return x.sub; }).length;
+      return a + (Number(t.est) || 0) * (n ? (n - d) / n : 1);
+    }, 0));
+  }   // 12/06 건너뜀은 '끝'으로 세지 않음 (숫자·'다 했어요'에만. 다음 문항 고르기는 finished 그대로)
   /* 11/26 (선생님) "과거에 한두 개라도 했다면 오늘은 새로운 과제. 하다 만 과제는 먼저 할지, 오늘 것 끝낸 다음에 할지 고르게."
    * 날짜 넘기기는 클라우드(cloud/hw/od_advance.py, 한 시간마다)가 함. 여기는 묻기만:
    *  - 하다 만 세트 목록 = 수시 갱신 학생은 학생 사본 파일의 left(cloud/hw/snap_fill.py), 매일 학생은 서버 backlog 중 손댄 날(LEFT_DAILY 켰을 때).
@@ -311,8 +328,12 @@
     this.leftLoad();
     var ask = this.leftAsk(); if (ask) scr.appendChild(ask);
     if (this.dayOverride && gs.length && gs.every(function (x) { return x.n === x.ts.length; })) leftMark(this.dayOverride);   // (건너뜀 포함 '끝' = 예전 그대로)   // 하다 만 세트를 끝냄 → 다시 안 물음
-    scr.appendChild(el('div', { class: 'hero2', 'data-act': 'hero' },
-      el('div', { class: 'hero-n', 'aria-label': doneG + ' / ' + gs.length }, String(doneG), el('small', {}, ' / ' + gs.length)), prog(gs.length ? doneG / gs.length : 0),
+    var nAll = day.tasks.length, nDone = day.tasks.filter(realDone).length, minLeft = minutesLeft(day), allFin = day.tasks.every(finished);   // 12/11 HW2 B1 묶음 수 대신 문항 수와 남은 분
+    var heroBig = allFin ? [String(nDone), el('small', {}, U.tx(' of ' + nAll + ' done', '/' + nAll + ' 끝', 2))]
+      : minLeft > 0 ? [String(minLeft), el('small', {}, U.tx(' min left', '분 남음', 2))] : [String(nAll - nDone), el('small', {}, U.tx(' items left', '문항 남음', 2))];
+    var heroSub = allFin ? null : nDone ? U.tx(nDone + ' of ' + nAll + ' done', nAll + '문항 중 ' + nDone + '개 끝', 2) : U.tx(nAll + (nAll === 1 ? ' item' : ' items'), nAll + '문항', 2);
+    scr.appendChild(el('div', { class: 'hero2', 'data-act': 'hero', 'data-min': String(minLeft), 'data-items': String(nAll), 'data-done': String(nDone) },
+      el('div', { class: 'hero-n', 'data-act': 'hero-n' }, heroBig), heroSub ? el('p', { class: 'hero-sub', 'data-act': 'hero-sub' }, heroSub) : null, prog(nAll ? nDone / nAll : 0),
       day.waiting_review ? el('p', { class: 'hint1', style: { textAlign: 'left' }, 'data-act': 'waiting-review' }, L.waitShort) : null,
       startedNote(day, d.student && d.student.tz),
       skipTs.length ? el('button', { class: 'linkbtn', type: 'button', 'data-act': 'skip-redo-all', 'data-n': String(skipTs.length), onclick: function () { var t = skipTs[0]; self.unskipTask(t); self.goTask(t.task_id); } },
@@ -322,22 +343,23 @@
     if (!this.dayOverride) {
       var snFb = fbSeen(), unreadPrev = (d.previous || []).filter(function (p) { return fbN(p) && !snFb[pKey(p)]; }), tchN = unreadPrev.filter(function (p) { return p.feedback; }).length;
       if (unreadPrev.length) {
-        var topPrev = unreadPrev.filter(function (p) { return p.feedback; })[0] || unreadPrev[0];
+        var topPrev = unreadPrev.filter(function (p) { return p.feedback; })[0] || unreadPrev[0], fbAns = unreadPrev.reduce(function (a, p) { return a + (p.feedback || 0); }, 0);
         scr.appendChild(el('button', { class: 'fb-banner', type: 'button', 'data-act': 'fb-unread-banner', 'data-kind': tchN ? 'teacher' : 'ai', onclick: function () { self.dayOverride = topPrev.dayset_id; self.view = 'list'; self.load(true); } },
           el('span', { class: 'fb-b-ic', 'aria-hidden': 'true' }, ic('check')),
-          el('span', { class: 'fb-b-t' }, tchN ? U.tx('New feedback from Dongjae (' + tchN + ')', '선생님 새 첨삭이 도착했어요 (' + tchN + '건)', 2)
-            : U.tx('Your answers were checked (' + unreadPrev.length + ')', '답 확인이 끝났어요 (' + unreadPrev.length + '건)', 2)),
-          el('span', { class: 'fb-b-go' }, U.tx('View', '바로 보기', 1), ' ›')));
+          el('span', { class: 'fb-b-t' }, tchN ? U.tx('Dongjae checked ' + fbAns + (fbAns === 1 ? ' answer' : ' answers'), '선생님이 답 ' + fbAns + '개를 봤어요', 2)
+            : U.tx('Your answers were checked (' + unreadPrev.length + ')', '답 확인이 끝났어요 (' + unreadPrev.length + '건)', 2),
+            el('span', { class: 'fb-b-d', 'data-act': 'fb-banner-day' }, H.dayName(topPrev.local_date, d.day.local_date))),   // 12/11 HW2 어느 날 것인지 둘째 줄
+          el('span', { class: 'fb-b-go', 'aria-hidden': 'true' }, '›')));
       }
-      fbPins().filter(function (x) { return (d.previous || []).some(function (p) { return p.dayset_id === x.d; }); }).forEach(function (x) {   // T125b 📌 고정한 코멘트만 작게
+      fbPins().filter(function (x) { return (d.previous || []).some(function (p) { return p.dayset_id === x.d; }); }).forEach(function (x) {   // T125b 고정한 코멘트만 작게
         scr.appendChild(el('button', { class: 'pin-line', type: 'button', 'data-act': 'fb-pinned', onclick: function () { self.dayOverride = x.d; self.view = 'list'; self.load(true); } },
-          '📌 ', H.dayName(x.ld, d.day.local_date) + ' · ' + x.n + ' ' + L.comments));
+          ic('bookmark'), H.dayName(x.ld, d.day.local_date) + ' · ' + x.n + ' ' + L.comments));
       });
     }
     // T108d: 묶음 행을 누르면 그 아래 문항 목록이 펼쳐짐(새 화면 아님, 한 번에 하나, 300ms ease-out, 줄이기 설정이면 바로). 문항 행 → 문항 화면
     var list = el('div', { class: 'list', id: 'taskList' });
     if (this._openG && !gs.some(function (x) { return x.g === self._openG; })) this._openG = null;
-    gs.filter(function (x) { return x.n < x.ts.length; }).concat(gs.filter(function (x) { return x.n === x.ts.length; })).forEach(function (x) {
+    gs.forEach(function (x) {   // 12/11 HW2 B3 순서 고정: 끝난 묶음도 제자리 (옛: 끝나면 맨 아래로)
       var all = x.r === x.ts.length, open = self._openG === x.g, pid = 'sub-' + x.g;
       var sub = el('div', { class: 'sub' + (open ? ' open' : ''), id: pid, 'data-act': 'group-body', 'data-group': x.g },
         el('div', { class: 'sub-in' }, x.ts.map(function (t) { return self.subRow(t); })));
@@ -352,18 +374,19 @@
     scr.appendChild(list);
     if (gs.some(function (x) { return x.n < x.ts.length; }) && (doneG || day.tasks.some(function (t) { return t.steps.some(function (x) { return x.sub; }); }) || (this.box.mem || []).length || this.box.state().nl)) scr.appendChild(this.saveNode());   // T146zf 학생 'I hope it went through' → 저장 상태를 늘 한 줄로
     var nextG = gs.filter(function (x) { return x.n < x.ts.length; })[0];
-    if (nextG) foot.appendChild(B(L.go, 'pri', function () { self.goGroup(nextG.g); }, { 'data-act': 'continue' }));
+    var begun = day.tasks.some(function (t) { return t.status !== 'todo' || (t.steps || []).some(function (x) { return x.sub; }); }) || (this.box.mem || []).length;
+    if (nextG) foot.appendChild(B(begun ? L.go : L.start, 'pri', function () { self.goGroup(nextG.g); }, { 'data-act': 'continue' }));   // 12/11 HW2 처음은 Start, 하다 만 날은 Continue
     else {   // 12/06 건너뛴 문항·지난 날 남은 과제가 있으면 'All done' 이라고 하지 않음
       var endT = skipTs.length ? U.tx('Finished for now', '일단 끝', 2) : earlier.length ? U.tx('This day is done', '이날 과제 끝', 2) : L.allDone;
-      scr.insertBefore(this.saveNode(), scr.firstChild); scr.appendChild(el('p', { class: 'hint1', 'data-act': 'all-done', 'data-left': skipTs.length || earlier.length ? '1' : '0' }, endT)); scr.appendChild(this.endCard(skipTs.length, earlier.length)); this.moreButtons(foot);
+      scr.insertBefore(this.saveNode(), scr.firstChild); scr.appendChild(el('p', { class: 'hint1 vh', 'data-act': 'all-done', 'data-left': skipTs.length || earlier.length ? '1' : '0' }, endT)); scr.appendChild(this.endCard(skipTs.length, earlier.length)); this.moreButtons(foot);   // 12/11 HW2 all-done 줄은 같은 말이 끝 카드 제목에 있어 눈에는 한 번만(vh)
     }   // T146zx 끝 화면 맨 위 = 보내는 중 / Done ✓
     U.activeDay(day.dayset_id);   // T146q A4 이 세트를 보고 있는 시간
     if (U.activeKind) U.activeKind('');
     return this.shell(top, scr, foot);
   };
   /* T146q (선생님 A4) 끝 화면: 회색 글 한 줄 대신 — 화면을 보고 있던 시간 + 분량·난도 3단계(이모지 + 낱말, 설정 언어). 답은 서버(daysets.end_json) */
-  function END_Q() { return [['amount', U.tx('How much was it?', '양은 어땠어요?', 1), [['less', '🙂', U.tx('Too little', '적어요', 1)], ['ok', '👌', U.tx('Just right', '적당해요', 1)], ['more', '😮‍💨', U.tx('Too much', '많아요', 1)]]],
-    ['difficulty', U.tx('How hard was it?', '난이도는 어땠어요?', 1), [['easy', '😌', U.tx('Easy', '쉬워요', 1)], ['ok', '👌', U.tx('Just right', '적당해요', 1)], ['hard', '🤯', U.tx('Hard', '어려워요', 1)]]]]; }
+  function END_Q() { return [['amount', U.tx('How much was it?', '양은 어땠어요?', 1), [['less', '', U.tx('Too little', '적어요', 1)], ['ok', '', U.tx('Just right', '적당해요', 1)], ['more', '', U.tx('Too much', '많아요', 1)]]],   // 12/11 HW2 J2 이모지 뺌 (보내는 값 less·ok·more 그대로)
+    ['difficulty', U.tx('How hard was it?', '난이도는 어땠어요?', 1), [['easy', '', U.tx('Easy', '쉬워요', 1)], ['ok', '', U.tx('Just right', '적당해요', 1)], ['hard', '', U.tx('Hard', '어려워요', 1)]]]]; }
   /* T146zf 저장 상태 한 줄: 기기 줄(Outbox)이 비면 '모두 저장됨 ✓', 보내는 중이면 '저장하는 중', 실패 뒤 다시 보내기 기다리면 '이 폰에 있음'. 줄이 바뀔 때마다 바로 다시 씀 */
   App.prototype.saveNode = function () {
     var self = this, n = el('div', { class: 'save-state', role: 'status', 'aria-live': 'polite', 'data-act': 'save-state' });
@@ -412,15 +435,16 @@
       n.appendChild(B(U.tx('Send again', '다시 보내기', 1), 'sm', function () { box.retryFailed(); }, { 'data-act': 'resend-failed' }));
       return;
     }
-    if (x.s === 'saved') { head(U.tx('Done ✓', '완료 ✓', 1)); sub(x.nl ? U.tx('Your other answers are saved.', '다른 답은 저장됐어요.') : U.tx('All your answers are saved.', '답이 모두 저장됐어요.')); return; }
+    if (x.s === 'saved') { head(U.tx('Saved', '저장됨', 1)); if (x.nl) sub(U.tx('Your other answers are saved.', '다른 답은 저장됐어요.')); return; }   // 12/11 HW2 B4 'Done' 은 하루가 끝났을 때만
     if (x.s === 'stuck') {
       head(U.tx('Not sent yet', '아직 못 보냄', 1));
       sub(U.tx(q + (q > 1 ? ' answers are' : ' answer is') + ' kept on this phone. It keeps trying by itself.', '답 ' + q + '개가 이 폰에 있어요. 저절로 다시 보내요.'));
       n.appendChild(B(U.tx('Send again', '다시 보내기', 1), 'sm', function () { box.next = 0; box.wait = 2000; box.flush(); }, { 'data-act': 'resend-now' }));
       return;
     }
-    head(x.s === 'retry' ? U.tx('Sending… trying again', '보내는 중… 다시 보내요', 1) : U.tx('Sending…', '보내는 중…', 1));
-    sub(U.tx('Your answers are on the way. You can go on — keep this app open.', '답을 보내고 있어요. 다른 걸 해도 돼요 — 앱만 닫지 마세요.'));   // T125 숫자는 뺌: 답 하나에 ~20초라 새 답을 내면 1→2로 늘어 '안 끝난다'로 보임 (data-n 은 그대로)
+    if (x.s === 'retry' && q) { head(U.tx(q + (q > 1 ? ' answers are' : ' answer is') + ' waiting to send', '보낼 답 ' + q + '개가 기다려요', 1)); sub(U.tx('They’re safe on this phone.', '이 폰에 안전하게 있어요.')); }   // 12/11 HW2 라절 문구
+    else { head(x.s === 'retry' ? U.tx('Sending… trying again', '보내는 중… 다시 보내요', 1) : U.tx('Sending…', '보내는 중…', 1));
+      sub(U.tx('Your answers are on the way. You can go on — keep this app open.', '답을 보내고 있어요. 다른 걸 해도 돼요 — 앱만 닫지 마세요.')); }   // T125 숫자는 뺌: 답 하나에 ~20초라 새 답을 내면 1→2로 늘어 '안 끝난다'로 보임 (data-n 은 그대로)
     if (x.s === 'retry') n.appendChild(B(U.tx('Send now', '지금 보내기', 1), 'sm', function () { box.next = 0; box.wait = 2000; box.flush(); }, { 'data-act': 'resend-now' }));   // T146zy
   }
   function END_SEND(mine, pl) {   // T131b 두 칸(양·난도)을 한 번에 — 기다리는 사이 누른 것도 같이
@@ -432,7 +456,7 @@
     var sec = U.activeSec(id), min = Math.max(1, Math.round(sec / 60));
     var box = el('section', { class: 'endcard', 'data-act': 'end-card' },
       el('div', { class: 'big-ok' }, ic('check')),
-      el('p', { class: 'end-t', 'data-act': 'end-title' }, nSkip ? U.tx('Good work today', '오늘 수고했어요', 1) : nEarlier ? U.tx('This day is done!', '이날 과제를 끝냈어요!', 1) : U.tx('All done for this day!', '이날 과제를 다 했어요!', 1)),
+      el('p', { class: 'end-t', 'data-act': 'end-title' }, nSkip ? U.tx('Good work today', '오늘 수고했어요', 1) : nEarlier ? U.tx('This day is done', '이날 과제 끝', 1) : L.allDone),
       sec >= 30 ? el('p', { class: 'end-min', 'data-act': 'active-min', 'data-sec': String(sec) }, U.tx('You studied ' + min + ' min on this screen', '이 화면에서 ' + min + '분 공부했어요', 1)) : null);
     END_Q().forEach(function (q) {
       var row = el('div', { class: 'end-row', role: 'group', 'aria-label': q[1], 'data-q': q[0] });
@@ -450,7 +474,7 @@
             if (left && Date.now() - t0 < 180000) { setTimeout(go, 2000); return; }
             pl.active_sec = U.activeSec(id); END_SEND(mine, pl);
           })();
-        } }, el('span', { class: 'emo', 'aria-hidden': 'true' }, o[1]), el('span', {}, o[2]));
+        } }, el('span', {}, o[2]));
         row.appendChild(b);
       });
       box.appendChild(el('p', { class: 'end-q' }, q[1])); box.appendChild(row);
@@ -470,7 +494,7 @@
     if (tl.length) {
       foot.appendChild(B(U.tx('Next: ' + U.todo.day(tl[0].date), '다음: ' + U.todo.day(tl[0].date), 1), 'pri', function () { self._fromTodo = tl[0].id; self.goDay(tl[0].id); }, { 'data-act': 'todo-next', 'data-date': tl[0].date }));
       if (this.dayOverride) foot.appendChild(B(U.tx('Go to today’s homework', '오늘 과제 하러 가기', 1), 'ghost', function () { self._fromLeft = null; self._fromTodo = null; self.dayOverride = null; self.view = 'list'; self.skeleton(); self.load(true); window.scrollTo(0, 0); }, { 'data-act': 'todo-today' }));
-      else if (d.schedule_mode === 'on_demand' && d.next_set) { var nb3 = B(U.tx('Get next homework', '다음 과제 받기', 1), 'ghost', function () { nb3.disabled = true; self.nextSet(); }, { 'data-act': 'next-set' }); foot.appendChild(nb3); }
+      else if (d.schedule_mode === 'on_demand' && d.next_set) { var nb3 = B(U.tx('Next homework', '다음 과제', 1), 'ghost', function () { nb3.disabled = true; self.nextSet(); }, { 'data-act': 'next-set' }); foot.appendChild(nb3); }
       return;
     }
     if (this.dayOverride && this._fromLeft === this.dayOverride) {   // 11/26 하다 만 세트를 먼저 끝냄 → 오늘 과제로
@@ -480,12 +504,12 @@
     var lx = !this.dayOverride ? this.leftOne() : null, lw = lx ? leftWhen(lx, d.student && d.student.tz) : null;
     if (lx && lw && (d.schedule_mode === 'on_demand' || LEFT_DAILY)) {   // 11/26 오늘 것을 끝냄 → 하다 만 과제를 권함
       foot.appendChild(B(U.tx('Finish ' + lw[0] + ' homework', lw[1] + ' 과제 끝내기', 1), 'pri', function () { self._fromLeft = lx.dayset_id; self.goDay(lx.dayset_id); }, { 'data-act': 'left-finish' }));
-      if (d.schedule_mode === 'on_demand' && d.next_set) { var nb2 = B(U.tx('Get next homework', '다음 과제 받기', 1), 'ghost', function () { nb2.disabled = true; self.nextSet(); }, { 'data-act': 'next-set' }); foot.appendChild(nb2); }
+      if (d.schedule_mode === 'on_demand' && d.next_set) { var nb2 = B(U.tx('Next homework', '다음 과제', 1), 'ghost', function () { nb2.disabled = true; self.nextSet(); }, { 'data-act': 'next-set' }); foot.appendChild(nb2); }
       return;
     }
     if (d.schedule_mode === 'on_demand' && !this.dayOverride) {
       if (!d.next_set) { foot.appendChild(el('p', { class: 'hint1', 'data-act': 'next-wait' }, U.tx('Your next homework is being prepared.', '다음 과제를 준비하고 있어요.'))); return; }
-      var nb = B(U.tx('Get next homework', '다음 과제 받기', 1), 'pri', function () { nb.disabled = true; self.nextSet(); }, { 'data-act': 'next-set' });
+      var nb = B(U.tx('Next homework', '다음 과제', 1), 'pri', function () { nb.disabled = true; self.nextSet(); }, { 'data-act': 'next-set' });
       foot.appendChild(nb); return;
     }
     // T146q (선생님 L6·A3·A10) 밀린 날이 있으면 'Do an earlier day', 없으면 다음 날 미리 하기. 첫 과제 학생(밀린 날 없음)도 같은 규칙
@@ -688,16 +712,14 @@
     } else { r = ts.filter(finished).length / Math.max(1, ts.length); cnt = (i + 1) + '/' + ts.length; }
     var top = el('header', { class: 'bar-top back' }, iconBtn('x', L.close, function () { if (U.activeKind) U.activeKind(''); self.closeTask(); }, { 'data-act': 'close-task' }), bar || prog(r), el('span', { class: 'count', 'data-act': 'count' }, cnt));
     var foot = el('footer', { class: 'foot' }), stage;
+    this._skipWord = null;
     if (t.type === 'cards' && (pracOn || (!finished(t) && t.steps.some(function (s) { return !s.sub; })))) stage = this.cardStage(t, foot);
     else if (t.type === 'diag' && !finished(t) && t.steps.some(function (s) { return !s.sub; })) stage = this.diagStage(t);
     else if (finished(t) || !t.steps.some(function (s) { return !s.sub; })) stage = this.doneStage(t, foot);
     else if (useB) stage = this.cardStageB(t, foot, ts.length > 1 ? (i + 1) + '/' + ts.length : '');
     else stage = this.stepStage(t, foot);
     var scnt = stage.getAttribute && stage.getAttribute('data-count'); if (scnt) top.querySelector('[data-act="count"]').textContent = scnt;   // T093 보여 주기 = 본 순서
-    if (!finished(t) && t.type === 'diag') stage.appendChild(el('div', { class: 'skip2' }, B(U.tx('Skip the whole quick check', '실력 확인 전체 건너뛰기', 1), 'ghost', function () { self.skipTask(t); }, { 'data-act': 'skip-task' })));
-    else if (!finished(t)) stage.appendChild(el('div', { class: 'skip2' }, t.type === 'cards'   // T146a 단어 시험: 이 버튼은 전체 → 확인 한 번. 단어 하나는 카드 안 '이 단어 건너뛰기'
-      ? B(L.skipAll, 'ghost', function () { self.askSkipAll(t); }, { 'data-act': 'skip-all' })
-      : B(L.skip, 'ghost', function () { self.skipTask(t); }, { 'data-act': 'skip-task' })));
+    if (!finished(t)) top.appendChild(iconBtn('dots', L.more, function () { self.moreSheet(t); }, { 'data-act': 'task-more', 'aria-haspopup': 'dialog' }));   // 12/11 HW2 C5 건너뛰기 단추들 → 머리줄 ⋯ 안 (누르는 자리는 아래에서 위로)
     var app = this.shell(top, stage, foot);
     var activeSt = (t.steps || []).filter(function (s) { return !s.sub; })[0];
     if (U.activeKind) U.activeKind(activeSt ? activeSt.kind : '');
@@ -726,6 +748,20 @@
     var box = el('div', { class: 'cn-ex exbox', 'data-act': 'card-example' }, mk, U.romanNode(c.example, true), en);
     if (!c.example_en) U.exHide(c.example, box);   // T088 입문 예문 숨김
     return box;
+  };
+  /** 12/10 SP1 속도: 앞면을 보는 동안 이 카드 뒷면 조각(cn 선생님 설명·xe 예문 영어·tts 소리 목록)과 다음 카드 조각(nu 뉘앙스·cn·xe·tts)을 미리 받음.
+   *  ui.js 의 같은 기억(CN·XE·NU)에 들어가 뒷면·다음 카드를 그릴 때 망을 기다리지 않음. 받기만 하고 화면은 건드리지 않음 */
+  App.prototype.warmCards = function (t, c) {
+    try {
+      var nx = t._q && t._q.length > 1 ? t.cards[t._q[1]] : null;
+      [c, nx].forEach(function (x, i) {
+        if (!x || !x.ko) return;
+        U.cardNote(x);
+        if (x.example && !x.example_en) U.exEn(x.example);
+        if (H.ttsFind && H.cardForms) H.cardForms(x).forEach(function (f) { H.ttsFind(f); });   // 듣기 단추의 선생님 소리 목록(tts/<n>.json)
+        if (i && !U.isPattern(x)) U.nuance(x.ko, x.en_ask || x.en);
+      });
+    } catch (e) { /* 미리 받기는 덤 */ }
   };
   /** T146g 카드 뒷면 앱 노트: 선생님 설명(t3 = 한국어, 아니면 영어 설명) · 이렇게도 써요 · 예문(앱 예문 중 카드 예문과 다른 것 2개) */
   App.prototype.fillNote = function (box, c, t, onAny) {
@@ -782,6 +818,7 @@
     inn.appendChild(wordEl);
     if (phase === 'front' && !U.isPattern(c)) U.posTag(c, wordEl);   // T090b 품사·뜻 갈림 = 플래시카드 데이터 그대로
     if (phase === 'front' && !U.isPattern(c)) U.nuLine(c, wordEl);   // T130c 헷갈리는 묶음 = 구분 뉘앙스 한 줄(한글 0)
+    if (phase === 'front') this.warmCards(t, c);   // 12/10 SP1 속도: 앞면을 보는 동안 뒷면·다음 카드 조각을 미리 받음
     if (c.hint) inn.appendChild(el('p', { class: 'hint1 whint', 'data-act': 'word-hint', lang: 'en' }, c.hint));   // T140 뜻 같은 다른 말 꼬리표
     // T094 (선생님 11/07) 앞면 = 글자 수 모양(□□요) + [힌트](첫 음절·첫 자음) — 옛 T146t '첫 글자' 자동 힌트 대신. 힌트 쓰면 맞아도 SRS 어려움(2)
     t._hint = t._hint || {};
@@ -804,10 +841,10 @@
       // 숫자가 안 오르고, 앱을 닫았다 열면 시도 수가 0으로 돌아가 영영 저장 안 됨. 이제 첫 '몰랐어요'에 첫 시도 기준 답을 저장하고, 연습은 이 기기에서만
       if (t._prac[idx]) {   // 저장 끝난 카드의 연습: 다시 몰랐어요면 한 번 더(최대 3번 보기), 알았어요면 빼기. 서버 0
         t._phase = null; t._typed = null; t._rec = null; t._q.shift();
-        if (rating === 1 && att < 3) { t._att[idx] = att; t._q.push(idx); } else delete t._prac[idx];
+        if (rating === 1 && att < CARD_SEE_MAX) { t._att[idx] = att; t._q.push(idx); } else delete t._prac[idx];
         self.render(); return;
       }
-      var again = rating === 1 && att < 3;
+      var again = rating === 1 && att < CARD_SEE_MAX;
       if (again) { t._first[idx] = first; t._att[idx] = att; }
       var rr = rec, typed = typedRes, tries = t._tries[idx];
       t._phase = null; t._typed = null; t._rec = null; t._q.shift();
@@ -827,21 +864,18 @@
     if (phase === 'front' && tip === 'open') {   // E 힌트를 본 뒤: [그래도 몰라요]=1(다시 나옴) · [이제 알아요]=2(거의 = FSRS Hard). 누르면 답을 보여 주고 [Next]
       inn.appendChild(el('p', { class: 'hint1', 'data-act': 'tip-note' }, U.tx('Try to say it now, then tap one.', '이제 떠올려 보고 하나를 누르세요.', 1)));
       var pickTip = function (r) { return function () { t._tip[hkey] = r; t._phase = idx; t._draft = null; self.render(); }; };
-      foot.appendChild(B(U.tx('Still no', '그래도 몰라요', 1), 'bad2', pickTip(1), { 'data-rate': '1', 'data-act': 'tip-no' }));
-      foot.appendChild(B(U.tx('Got it now', '이제 알아요', 1), 'mid2', pickTip(2), { 'data-rate': '2', 'data-act': 'tip-yes' }));
+      foot.appendChild(B(L.again, 'bad2', pickTip(1), { 'data-rate': '1', 'data-act': 'tip-no' }));   // 12/11 HW2 C4 이름은 앱과 같게(보내는 값 1·2 는 그대로)
+      foot.appendChild(B(L.got, 'ok2', pickTip(2), { 'data-rate': '2', 'data-act': 'tip-yes' }));
     } else if (phase === 'front') {
       if (c.chunk) inn.appendChild(el('p', { class: 'hint1' }, L.phrase));
-      if (t.mode === 'new' && once('cards')) inn.appendChild(el('p', { class: 'hint1', 'data-act': 'first-hint' }, L.first));
+      // 12/11 HW2 C1 'Guess first, then check' · 답 모양 예 · 손글씨 자판 안내 줄은 뺌 (안내는 칸 안 흐린 글로)
       // T146k (R20) 답 칸 한 줄 = [In Korean 입력칸][마이크]: 타자·녹음·둘 다 같은 자리. 답 보기는 그 아래 따로, 녹음만 해도 누를 수 있음
-      var inp = U.textInput({ placeholder: L.typeHere, lang: 'ko', onEnter: function () { reveal(); } });
+      var inp = U.textInput({ placeholder: /\s/.test(String(c.ko || '').trim()) ? L.typePhrase : L.typeHere, lang: 'ko', onEnter: function () { reveal(); } });
       if (t._draft && t._draft.idx === idx) inp.value = t._draft.v;
-      inp.addEventListener('input', function () { t._draft = { idx: idx, v: inp.value }; });
-      var cue = H.cueNode(t, step); if (cue) inn.appendChild(cue);   // T093 §4
+      inp.addEventListener('input', function () { t._draft = { idx: idx, v: inp.value }; if (showB) { var lb = inp.value.trim() ? L.check : L.show; if (showB.textContent !== lb) showB.textContent = lb; } });   // 12/11 HW2 쓰면 'Check', 안 쓰면 'Show answer' (하는 일 그대로)
+      var showB = null;   // T093 §4 답 형식 줄(H.cueNode)은 12/11 HW2 C1 로 뺌
       inn.appendChild(el('div', { class: 'card-in ans-row', 'data-act': 'ans-row' }, inp, this.micSq(t, idx)));
       // T125b (선생님 11/10) 폰 자판 손글씨로 쓰면 그대로 코드 채점 — 안내 1줄 + 방법 링크, 첫 카드에만 (자판별 지원은 결과 파일)
-      if (window.matchMedia && matchMedia('(pointer: coarse)').matches && !(t._tries && Object.keys(t._tries).length))
-        inn.appendChild(el('p', { class: 'hint1 kb-hand', 'data-act': 'kb-hand' }, U.tx('Write by hand: switch your keyboard to handwriting. ', '손으로 쓰려면 자판을 손글씨로 바꾸세요. '),
-          el('a', { href: 'https://www.androidauthority.com/enable-use-handwriting-gboard-3188724/', target: '_blank', rel: 'noopener', 'data-noguard': '1' }, U.tx('How?', '방법'))));
       if (rec) inn.appendChild(el('div', { class: 'rec-ok', 'data-act': 'rec-ok' }, el('p', { class: 'hint1' }, L.recOk), U.player(URL.createObjectURL(rec.blob), { sec: rec.sec, act: 'my-rec' })));
       var revealing = false, reveal = function () {
         if (revealing) return; revealing = true;
@@ -852,21 +886,25 @@
         });
       };
       // E 혀끝: [On the tip of my tongue · show a hint](보조) + [답 보기](주). 답이 다 보이는 뒷면에서는 힌트가 뜻이 없어 앞면에 둠
-      foot.appendChild(B([U.tx('On the tip of my tongue', '혀끝에서 맴돌아요', 1), el('small', {}, U.tx('show a hint', '힌트 보기', 1))], 'tip2', function () {
+      foot.appendChild(B(L.hint, 'tip2', function () {   // 12/11 HW2 라절 'Hint'
         if (revealing) return;
         t._hint[hkey] = 1; t._tip[hkey] = 'open'; t._draft = null;
         (t._hintLog = t._hintLog || {})[idx] = (t._hintLog[idx] || []).concat([{ att: (t._att[idx] || 0) + 1, ms: Date.now() - shownAt, tip: 1 }]);
         self.render();
       }, { 'data-act': 'tip' }));
-      foot.appendChild(B(L.show, 'pri', reveal, { 'data-act': 'show' }));
-      if (t._q.length > 1) inn.appendChild(el('div', { class: 'word-skip' }, B(L.skipWord, 'ghost sm', function () { self.skipWord(t, idx); }, { 'data-act': 'skip-word' })));
-      else if (t._skipW && t._skipW[idx]) inn.appendChild(el('p', { class: 'hint1', 'data-act': 'skip-word-last' }, U.tx('This is the word you skipped. Use “Skip the whole word test” below to stop here.', '건너뛴 단어예요. 여기서 그만하려면 아래 ‘단어 시험 전체 건너뛰기’를 누르세요.')));
+      showB = B(t._draft && t._draft.idx === idx && String(t._draft.v || '').trim() ? L.check : L.show, 'pri', reveal, { 'data-act': 'show' });
+      foot.appendChild(showB);
+      if (t._q.length > 1) this._skipWord = function () { self.skipWord(t, idx); };   // 12/11 HW2 C5 '이 단어 건너뛰기'는 머리줄 ⋯ 안
+      else if (t._skipW && t._skipW[idx]) inn.appendChild(el('p', { class: 'hint1', 'data-act': 'skip-word-last' }, U.tx('This is the word you skipped. To stop here, tap ⋯ at the top and “Skip the rest of the words”.', '건너뛴 단어예요. 여기서 그만하려면 위의 ⋯ 에서 ‘남은 단어 건너뛰기’를 누르세요.')));
     } else {
       inn.appendChild(el('p', { class: 'mean' + (long(c.display) ? ' long' : ''), lang: 'ko', 'data-act': 'mean' }, H.formsNode(c)));   // T146q L4 두 꼴이면 꼴마다 소리 버튼
       var rn = U.romanNode(H.cardForms(c).join(' / ')); if (rn) inn.appendChild(rn);
       inn.appendChild(wordEl);   // T146zo 영어 뜻은 한국어 아래
       var wh = inn.querySelector('[data-act="word-hint"]'); if (wh) inn.appendChild(wh);
-      if (typedRes) inn.appendChild(el('div', { class: 'res ' + (typedRes.status === 'correct' ? 'ok' : typedRes.status === 'close' ? 'close' : 'bad'), style: { textAlign: 'left', width: '100%' } }, U.diffNode(typedRes.text, typedRes.target)));
+      if (typedRes && typedRes.status !== 'correct' && typedRes.status !== 'close') inn.appendChild(el('div', { class: 'res bad res2', 'data-act': 'typed-wrong', style: { textAlign: 'left', width: '100%' } },   // 12/11 HW2 C3 틀림 = 두 줄(쓴 답 / 정답)
+        el('div', { class: 'r2-row', 'data-act': 'you-wrote' }, el('span', { class: 'r2-l' }, U.tx('You wrote', '쓴 답', 2)), el('b', { lang: 'ko' }, typedRes.text)),
+        el('div', { class: 'r2-row', 'data-act': 'answer-is' }, el('span', { class: 'r2-l' }, U.tx('Answer', '정답', 2)), el('b', { lang: 'ko' }, String(typedRes.target || H.cardForms(c)[0] || c.ko || '')))));
+      else if (typedRes) inn.appendChild(el('div', { class: 'res ' + (typedRes.status === 'correct' ? 'ok' : 'close'), style: { textAlign: 'left', width: '100%' } }, U.diffNode(typedRes.text, typedRes.target)));
       if (typedRes && typedRes.pd) inn.appendChild(U.posLine(typedRes.pd));   // T090b '뜻은 맞음, 품사 다름' 한 줄
       if (typedRes && typedRes.cf) inn.appendChild(U.cfLine(typedRes.cf, c._nu, H.cardForms(c)[0] || c.ko));   // T130c 묶음의 다른 낱말 = 틀림 + 차이
       // T146g 답을 본 뒤 = 플래시카드 앱 카드처럼 선생님 설명 · 이렇게도 써요 · 예문 (같은 데이터 web/cn)
@@ -888,8 +926,8 @@
         inn.insertBefore(el('p', { class: 'hint1 tip-res', 'data-act': 'tip-res', 'data-rate': String(tip) }, tip === 2 ? U.tx('Almost — with a hint. It comes back a bit sooner.', '거의 — 힌트로 떠올렸어요. 조금 더 빨리 다시 나와요.', 1) : U.tx('Not yet — this card comes back.', '아직 — 이 카드는 다시 나와요.', 1)), inn.firstChild);
         foot.appendChild(B(L.next, 'pri', function () { finish(tip); }, { 'data-rate': String(tip), 'data-act': 'tip-next' }));
       } else {
-        foot.appendChild(B(U.tx('Didn’t know', '몰랐어요', 1), 'bad2', function () { finish(1); }, { 'data-rate': '1' }));   // T146zo 플래시카드 앱과 같은 색 버튼
-        foot.appendChild(B(U.tx('Knew it', '알았어요', 1), 'ok2', function () { finish(3); }, { 'data-rate': '3' }));
+        foot.appendChild(B(L.again, 'bad2', function () { finish(1); }, { 'data-rate': '1' }));   // T146zo 플래시카드 앱과 같은 색 버튼 · 12/11 HW2 C4 이름도 앱과 같게
+        foot.appendChild(B(L.got, 'ok2', function () { finish(3); }, { 'data-rate': '3' }));
       }
     }
     return stage;
@@ -902,7 +940,7 @@
   /** T093 §5 ① 보여 주기 카드: 한국어·뜻·발음·예문·소리, 단추는 [Next]만 (몰랐어요/알았어요·점수·SRS 0) */
   App.prototype.showStage = function (t, foot, idx, pos, n, shk) {
     var self = this, c = t.cards[idx], inn = el('div', { class: 'in' }), stage = el('section', { class: 'center-stage learn-stage', 'data-act': 'card-show', 'data-card': c.item_id, 'data-count': pos + '/' + n }, inn);
-    inn.appendChild(el('p', { class: 'clabel learn', 'data-act': 'card-label' }, U.isPattern(c) ? U.tx('New pattern — just read and listen', '새 문형 — 읽고 들어 보세요', 2) : U.tx('New word — just read and listen', '새 단어 — 읽고 들어 보세요', 2)));
+    inn.appendChild(el('p', { class: 'clabel learn', 'data-act': 'card-label' }, U.isPattern(c) ? U.tx('New pattern', '새 문형', 2) : U.tx('New word', '새 단어', 2)));
     inn.appendChild(el('p', { class: 'mean' + (long(c.display) ? ' long' : ''), lang: 'ko', 'data-act': 'mean' }, H.formsNode(c)));
     var rn = U.romanNode(H.cardForms(c).join(' / ')); if (rn) inn.appendChild(rn);
     var cen = U.cardEn(c);
@@ -916,10 +954,9 @@
   /** T093 §5 ② 사이 화면: 보여 주기가 다 끝난 뒤 한 장 */
   App.prototype.gateStage = function (t, foot, shk, n) {
     var self = this, inn = el('div', { class: 'in' }), stage = el('section', { class: 'center-stage gate-stage', 'data-act': 'card-gate' }, inn);
-    inn.appendChild(el('h2', { class: 'gate-t' }, U.tx('Now let’s check. Do you remember these words?', '이제 확인해요. 이 단어들 기억나요?', 1)));
-    inn.appendChild(el('p', { class: 'hint1' }, U.tx('You will see the English. Type or say the Korean, then tap “Show answer”.', '영어를 보고 한국어를 쓰거나 말해 보세요. 그다음 ‘답 보기’를 누르세요.')));
+    inn.appendChild(el('h2', { class: 'gate-t' }, U.tx('Do you remember them?', '기억나요?', 1)));
     inn.appendChild(el('p', { class: 'hint1 small' }, U.tx(n + (n === 1 ? ' word' : ' words'), n + '개')));
-    foot.appendChild(B(U.tx('Start the check', '확인 시작', 1), 'pri', function () { var sh = t._sh; sh.gate = 1; U.store.set(shk, sh); self.render(); }, { 'data-act': 'gate-go' }));
+    foot.appendChild(B(L.next, 'pri', function () { var sh = t._sh; sh.gate = 1; U.store.set(shk, sh); self.render(); }, { 'data-act': 'gate-go' }));
     return stage;
   };
   /* 마이크 정사각 버튼: 누르면 녹음, 다시 누르면 멈추고 답 보기 (최대 8초) */
@@ -985,7 +1022,10 @@
         fixMarked(this.markable(ins.slice(cut + 1).trim(), { cls: 'mat2', task_id: t.task_id, where: 'grammar' }), t.fix));
       return fixMarked(this.markable(ins, { cls: 'prompt2 en', task_id: t.task_id, where: 'grammar' }), t.fix);
     }
-    if (t.type === 'ctx') return fixMarked(this.markable(t.sentence, { cls: 'prompt2 mat2', task_id: t.task_id, where: 'context' }), t.fix);
+    if (t.type === 'ctx') {   // 12/11 HW2 D1 뜻 힌트: 서버 자료에 영어 뜻(hint_en·sentence_en·en)이 있을 때만 (스스로 공부 판과 같은 자리). 지금 서버는 안 보냄 = 안 보임
+      var cm = fixMarked(this.markable(t.sentence, { cls: 'prompt2 mat2', task_id: t.task_id, where: 'context' }), t.fix), ce = t.hint_en || t.sentence_en || t.en;
+      return ce ? el('div', { class: 'pgroup' }, cm, el('p', { class: 'dir2 ctx-en', lang: 'en', 'data-act': 'ctx-meaning' }, ce)) : cm;
+    }
     if (t.type === 'reading') return el('div', { class: 'prompt2', lang: 'ko' }, H.mainTitle(t.title));
     if (t.type === 'listen') return t.q_en ? el('div', { class: 'pgroup' }, this.listenNode(t), el('p', { class: 'dir2', lang: 'en', 'data-act': 'dialogue-q' }, t.q_en)) : this.listenNode(t);   // T146z 대화 확인 질문
     if (t.type === 'mission') {   // T146zx 나열형이면 장면 글은 단서 상자 머리말로(여기선 쓸 낱말만), 끝난 문항은 단서 상자를 여기에
@@ -1074,7 +1114,7 @@
     var holder = null;
     if (db) {
       holder = db.parentNode; db.className = 'btn pri';
-      if (db.getAttribute('data-act') !== 'check') { var lb = last ? L.done : U.tx('Next', '다음'); db.textContent = lb; db.setAttribute('data-label', lb); }
+      if (db.getAttribute('data-act') !== 'check') { var lb = L.next; db.textContent = lb; db.setAttribute('data-label', lb); }   // 12/11 HW2 'Done' 은 단추 이름으로 쓰지 않음
     }
     card.appendChild(box);
     cur.appendChild(card);
@@ -1108,21 +1148,24 @@
     var hn = hintsNode(t); if (hn) inn.appendChild(hn);   // T146q R30
     if (t.part && t.part.n && t.part.of > 1) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'part-note' }, L.part + ' ' + t.part.n + ' / ' + t.part.of));   // 맞춤 과제는 part 가 글자('preview' 등)
     var hk = (t.type === 'write' && t.frame_ko) ? 'write_short' : t.type;   // T093b
-    if (H.HOW[hk] && once('how_' + hk)) { inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'how' }, H.how(hk))); if (!U.PREVIEW) seen('how_' + hk); }
+    var aid0 = this.activeStep(t), st0 = t.steps.filter(function (s) { return s.step_id === aid0; })[0], ctxPick = t.type === 'ctx' && st0 && st0.kind === 'choice';
+    if (ctxPick) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'how' }, U.tx('Pick the word that fits.', '알맞은 단어를 고르세요.')));   // 12/11 HW2 라절: 지시 셋 → 한 줄
+    else if (H.HOW[hk] && once('how_' + hk)) { inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'how' }, H.how(hk))); if (!U.PREVIEW) seen('how_' + hk); }
     if (t.type === 'reading' && t.text && (!t.steps[0] || t.steps[0].kind !== 'read' || t.steps[0].sub))
       inn.appendChild(el('details', { class: 'passage-box', 'data-act': 'passage-again' }, el('summary', { lang: H.mainTitle(t.title) ? 'ko' : null }, H.mainTitle(t.title) || L.text), this.markable(t.text, { cls: 'passage', gloss: t.gloss, task_id: t.task_id, where: 'reading' })));
     var doneSteps = t.steps.filter(function (s) { return s.sub; }), last = doneSteps[doneSteps.length - 1];
     if (last) { var rs = this.stepResult(t, last); if (rs) { [].slice.call(rs.querySelectorAll('[data-act="sending-note"]')).forEach(function (x) { x.remove(); }); if (rs.getAttribute('data-act') !== 'sending-note' && rs.textContent.trim()) inn.appendChild(rs); } }   // 12/07 hw-14: 앞 단계의 'Sending…/Saved ✓' 줄은 다음 단계 화면에 남기지 않음(옛: 뜻 쓰기 칸 위에 계속 남음) — 결과(맞음·거의 등)만
     if (t.steps.some(function (s) { return H.isWaiting(s.sub); })) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'waiting' }, L.sent));
     var aid = this.activeStep(t), st = t.steps.filter(function (s) { return s.step_id === aid; })[0], k = t.steps.indexOf(st);
-    inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'step-label', 'data-step': st.step_id, 'data-kind': st.kind }, H.stepLabel(st)));
+    if (!ctxPick) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'step-label', 'data-step': st.step_id, 'data-kind': st.kind }, H.stepLabel(st)));
     if (t.steps.length > 1) stage.setAttribute('data-count', (k + 1) + '/' + t.steps.length);   // T125 진행 숫자는 맨 위 하나만 (이 문항의 단계)
     var box = this.stepInput(t, st);
     box.setAttribute('data-step', st.step_id);
-    var cue = H.cueNode(t, st); if (cue) inn.appendChild(cue);   // T093 §4 답 칸 바로 위 = 답 형식 + 예
+    var cue = ctxPick ? null : H.cueNode(t, st); if (cue) inn.appendChild(cue);   // T093 §4 답 칸 바로 위 = 답 형식 + 예
+    if (ctxPick) { var wy = box.querySelector('[data-act="why"]'); if (wy) wy.remove(); }
     if (cue && cue.querySelector('.ask-fmt')) { var sl = inn.querySelector('[data-act="step-label"][data-step="' + st.step_id + '"]'); if (sl) sl.remove(); }   // 12/07 hw-14 같은 말 두 줄 → 형식 줄 하나
-    var db = box.querySelector('[data-act="done"]');
-    if (db) { var holder = db.parentNode; db.className = 'btn pri'; if (/Done|완료/.test(db.textContent)) { db.textContent = L.done; db.setAttribute('data-label', L.done); } foot.appendChild(db); if (holder && holder !== box && !holder.childNodes.length) holder.remove(); }
+    var db = box.querySelector('[data-act="done"]') || box.querySelector('[data-act="check"]');   // 12/11 HW2 고르기 'Check' 도 아래 고정 큰 단추 하나로 (cardStageB 와 같음)
+    if (db) { var holder = db.parentNode; db.className = 'btn pri'; if (/Done|완료/.test(db.textContent)) { db.textContent = L.next; db.setAttribute('data-label', L.next); } foot.appendChild(db); if (holder && holder !== box && !holder.childNodes.length) holder.remove(); }
     inn.appendChild(box);
     return stage;
   };
@@ -1164,7 +1207,7 @@
       if (t.type === 'mission') { var rep = null; t.steps.forEach(function (s) { if (s.sub && s.sub.auto && s.sub.auto.mission_report) rep = s.sub.auto.mission_report; }); if (rep) inn.appendChild(H.missionReport(rep)); }
     }
     (t.card_feedback || []).forEach(function (f) { inn.appendChild(self.feedbackBox(f)); });
-    if (t.type !== 'diag') foot.appendChild(B(L.redo, '', function () { self.redoTask(t); }, { 'data-act': 'redo-done' }));   // T146t 보낸 뒤에도 다시 풀기
+    if (t.type !== 'diag') foot.appendChild(B(L.redo, 'ghost txt', function () { self.redoTask(t); }, { 'data-act': 'redo-done' }));   // 12/11 HW2 P2 큰 빨강은 Next 하나   // T146t 보낸 뒤에도 다시 풀기
     foot.appendChild(B(L.next, 'pri', function () { self.nextTask(); }, { 'data-act': 'next' }));
     return stage;
   };
@@ -1518,12 +1561,12 @@
     (d.unread_notifs || []).slice(0, 2).forEach(function (n) { rows.push(mrow('bell', n.message || L.today, null, go(function () { self.openNotif(n); self.render(); }), 'notif')); });
     var ans = (d.marks || []).filter(function (m) { return m.status === 'approved'; });
     if (ans.length) rows.push(mrow('chat', L.explained + ': ' + ans.slice(0, 2).map(function (m) { return m.text; }).join(', '), null, null, 'marks-answered'));
-    var sn0 = fbSeen(), pins = fbPins();   // T125b 선생님 코멘트 목록 = 코멘트 있는 지난 세트 전부(최근 8), 새것만 '새' 표시, 📌 누르면 홈 위에 작게 고정
+    var sn0 = fbSeen(), pins = fbPins();   // T125b 선생님 코멘트 목록 = 코멘트 있는 지난 세트 전부(최근 8), 새것만 '새' 표시, 고정 단추를 누르면 홈 위에 작게 고정
     (d.previous || []).filter(function (p) { return fbN(p); }).slice(0, 8).forEach(function (p) {
       var r = mrow('chat', H.dayName(p.local_date, d.day.local_date) + ' · ' + (p.feedback ? p.feedback + ' ' + L.comments : p.feedback_ai + ' ' + U.tx('answers checked', '답 확인됨')) + (sn0[pKey(p)] ? '' : ' · ' + U.tx('new', '새')), null, go(function () { self.dayOverride = p.dayset_id; self.view = 'list'; self.load(true); }), 'previous');
       var on = pins.some(function (x) { return x.d === p.dayset_id; });
       rows.push(el('div', { class: 'fb-row' }, r, el('button', { class: 'pin-btn' + (on ? ' on' : ''), type: 'button', 'data-act': 'fb-pin', 'aria-pressed': String(on), 'aria-label': U.tx('Pin to home', '홈에 고정'),
-        onclick: function (e) { var b = e.currentTarget, v = b.getAttribute('aria-pressed') !== 'true'; fbPin(p, v); b.setAttribute('aria-pressed', String(v)); b.classList.toggle('on', v); } }, '📌')));
+        onclick: function (e) { var b = e.currentTarget, v = b.getAttribute('aria-pressed') !== 'true'; fbPin(p, v); b.setAttribute('aria-pressed', String(v)); b.classList.toggle('on', v); } }, ic('bookmark'))));   // 12/11 HW2 J2·P6 이모지 대신 선 그림
     });
     (d.previous || []).filter(function (p) { return !fbN(p) && p.status === 'partial'; }).slice(0, 2).forEach(function (p) {
       rows.push(mrow('clock', H.dayName(p.local_date, d.day.local_date) + ' · ' + L.notDone, null, go(function () { self.dayOverride = p.dayset_id; self.view = 'list'; self.load(true); }), 'previous'));
@@ -1594,6 +1637,18 @@
       el('div', { class: 'lp-card' }, el('b', {}, pk('tNote')), help),
       el('div', { class: 'lp-btns' }, el('span', { class: 'lp-btn' }, pk('again')), el('span', { class: 'lp-btn pri' }, pk('got'))));
   }
+  /** 12/11 HW2 C5 문항 ⋯ 시트: 건너뛰기 (단어 카드 = 이 단어 · 남은 단어, 실력 확인 = 전체, 그 밖 = 이 문항). 단추 이름표(data-act)는 옛것 그대로 */
+  App.prototype.moreSheet = function (t) {
+    var self = this, sh = null, rows = [];
+    function go(fn) { return function () { if (sh) sh.remove(); fn(); }; }
+    if (t.type === 'diag') rows.push(mrow('x', U.tx('Skip the whole quick check', '실력 확인 전체 건너뛰기', 1), null, go(function () { self.skipTask(t); }), 'skip-task'));
+    else if (t.type === 'cards') {
+      if (this._skipWord) rows.push(mrow('chev', L.skipWord, null, go(this._skipWord), 'skip-word'));
+      rows.push(mrow('x', L.skipAll, null, go(function () { self.askSkipAll(t); }), 'skip-all'));
+    } else rows.push(mrow('chev', L.skip, null, go(function () { self.skipTask(t); }), 'skip-task'));
+    sh = this.sheet(L.more, rows, 'more-sheet');
+    return sh;
+  };
   /* T146a 단어 시험 전체 건너뛰기 확인 (v2 판) */
   App.prototype.askSkipAll = function (t) {
     var self = this, sh = null, left = (t._q && t._q.length) || t.steps.filter(function (s) { return !s.sub; }).length;

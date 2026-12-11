@@ -448,11 +448,19 @@
     function stop() { clearTimeout(tm); clearInterval(iv); if (box && box.parentNode) box.parentNode.removeChild(box); box = null; }
     return stop;
   };
+  /* 12/10 SP1 속도: student.html 머리의 작은 스크립트가 큰 화면 파일보다 먼저 보낸 호출(window.HW_EARLY)을 이어받음.
+     몸(JSON)이 똑같고 1분 안일 때 한 번만. 아니면 버리고 평소처럼 보냄 (서버에는 같은 호출이 한 번 더 감: 읽기만) */
+  function early(action, body) {
+    var E = window.HW_EARLY && window.HW_EARLY[action]; if (!E) return null;
+    try { delete window.HW_EARLY[action]; } catch (e) { /* 무시 */ }
+    return E.body === JSON.stringify(body) && Date.now() - E.at < 60000 ? E.p : null;
+  }
   U.call0 = function (action, payload) {
     var body = Object.assign({ action: action }, payload || {});
     if (U.PREVIEW && U.PREVIEW_WRITES.indexOf(action) >= 0) { var pe = new Error('미리 보기 — 저장 안 함'); pe.server = true; pe.preview = true; return Promise.reject(pe); }
     if (body.key && !body.tz_client && !U.PREVIEW) { try { body.tz_client = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* 없음 */ } }   // 시간대 모르는 학생 → 서버가 한 번 저장
     if (window.DemoApi && window.DemoApi.enabled()) return window.DemoApi.call(body);
+    var pre = early(action, body);   // 12/10 SP1 속도: student.html 머리에서 먼저 보낸 같은 호출
     // T130 서버가 잠깐 바쁨(502·503·504·546) → 0.7·2초 뒤 두 번 더. 쓰기는 client_id 로 겹치지 않음
     var lim = U.callLimit(action), ctl = null;
     var send = function (n) {
@@ -464,7 +472,7 @@
           if (!r.ok) throw new NetError('HTTP ' + r.status); return r.json();
         }, function (e) { throw new NetError(e && e.message || 'network'); });
     };
-    var run = send(0);
+    var run = pre ? pre.then(null, function () { return send(0); }) : send(0);   // 먼저 보낸 것이 망·HTTP 오류면 평소처럼 다시 보냄
     if (lim) run = new Promise(function (ok, no) {   // T117 답이 안 오는 호출을 끊음 → 화면은 오류 + 다시 시도, 보내기는 줄에 남아 다시 보냄
       var tm = setTimeout(function () { try { if (ctl) ctl.abort(); } catch (e) { /* 무시 */ } no(new NetError('timeout')); }, lim);
       send0Done(run, tm, ok, no);

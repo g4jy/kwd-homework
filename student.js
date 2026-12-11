@@ -150,6 +150,9 @@
     if (!tk && U.snap) U.snap.refresh(this.key);   // 11/23b 뒤에서 새 파일(다음 세트 사본) — 기기마다 20분에 한 번
     // 11/23b 지난번에 '다음 과제 받기'를 누른 뒤 넘기기가 끝나기 전에 닫았음 → 서버 지금 세트를 먼저 보고 아직 그 세트면 한 번만 넘김
     var mk = !tk && !this.dayOverride && !U.PREVIEW && U.adv ? U.adv.get(this.key) : null;
+    // 12/10 SP1 속도: 다른 날(허브의 'Start with …' · 남은 과제)은 그 날 세트(student.history, 읽기)를 student.today 와 나란히 받음 (옛: today 가 온 뒤에야 history = 서버 두 번 차례로)
+    this._hist = this.dayOverride && !tk ? { id: this.dayOverride, p: U.call('student.history', { key: this.key, dayset_id: this.dayOverride }) } : null;
+    if (this._hist) this._hist.p.catch(function () { /* 받는 쪽(gotData)이 오류를 다룸 */ });
     var full = function () {
       var req = tk ? U.call('teacher.preview', { tkey: tk, key: self.key, dayset_id: U.hs('d') || '' })
         : mk ? U.adv.run(self.key, Object.assign({}, mk, { resume: 1 })) : U.call('student.today', { key: self.key, n: n }, drew);   // T146zb 저장본으로 그렸으면 뒤에서 (줄 안 보임)
@@ -199,7 +202,8 @@
       return;
     }
     this.data = d;
-    if (this.dayOverride) return U.call('student.history', { key: self.key, dayset_id: self.dayOverride }).then(function (h) { self.day = h.day; self.overlayOutbox(); self.keepLocal(prevDay); self.render(); });
+    var hp = this._hist && this._hist.id === this.dayOverride ? this._hist.p : null; this._hist = null;   // 12/10 SP1 load 가 먼저 보낸 것
+    if (this.dayOverride) return (hp || U.call('student.history', { key: self.key, dayset_id: self.dayOverride })).then(function (h) { self.day = h.day; self.overlayOutbox(); self.keepLocal(prevDay); self.render(); });
     this.day = d.day; this.overlayOutbox(); this.keepLocal(prevDay); this.render();
   };
   /** T146zr 서버 값으로 day 를 바꿀 때 이 기기에서 이미 끝낸 단계·넘긴 문항은 그대로 둔다.
@@ -996,9 +1000,9 @@
   function choiceRes(t, chosen, ok, answer, act) {
     var lg = t.type === 'listen' ? 'en' : 'ko';
     return el('div', { class: 'res ' + (ok ? 'ok' : 'bad'), 'data-act': act, 'data-ok': ok ? '1' : '0' },
-      el('div', { style: { fontWeight: 600 } }, ok ? U.tx('Correct!', '맞아요!') : U.tx('Not quite', '아쉬워요')),
-      chosen != null ? el('div', { class: 'small', 'data-act': 'your-choice' }, U.tx('Your choice: ', '고른 것: '), el('b', { lang: lg }, chosen)) : null,
-      !ok && answer ? el('div', { class: 'small', 'data-act': 'right-answer' }, U.tx('Answer: ', '정답: '), el('b', { lang: lg }, answer)) : null);
+      el('div', { style: { fontWeight: 600 } }, ok ? U.tx('Correct', '맞아요') : U.tx('Not this one', '아쉬워요')),   // 12/11 HW2 새 짜임 라절 문구 (탓하지 않는 말, 느낌표 없음)
+      chosen != null ? el('div', { class: 'small', 'data-act': 'your-choice' }, U.tx('You picked ', '고른 답 '), el('b', { lang: lg }, chosen)) : null,
+      !ok && answer ? el('div', { class: 'small', 'data-act': 'right-answer' }, U.tx('Answer ', '정답 '), el('b', { lang: lg }, answer)) : null);
   }
   /* T146zg 자동 채점 카드: 판정 한 줄 + 쓴 문장(틀린 곳 표시) + 고친 문장/모범 문장 + 짧은 설명. 녹음 = 들린 말 + 다르게 들린 낱말 */
   var VERDICT = { same: ['ok', 'Correct!', '맞아요!'], ok_nuance: ['ok', 'Correct — the nuance is a little different', '맞아요 — 느낌이 조금 달라요'],
@@ -1791,7 +1795,7 @@
 
   window.StudentApp = {
     App: App,   // T108c: student-v2.js 가 화면만 바꿔 씀 (서버 호출·단계 처리는 그대로)
-    _h: { formsNode: formsNode, fbNode: fbNode, GROUPS: GROUPS, TYPE: TYPE, HOW: HOW, how: how, stepLabel: stepLabel, finished: finished, dayName: dayName, typeKey: typeKey, mainTitle: mainTitle, subTitle: subTitle, isWaiting: isWaiting, scene: scene, speakBtn: speakBtn, pronLine: pronLine, cardForms: cardForms, missionReport: missionReport, listenName: listenName, docParts: docParts, docHow: docHow, qBox: qBox, cueOf: cueOf, cueNode: cueNode, koTarget: koTarget, litNode: litNode },
+    _h: { formsNode: formsNode, fbNode: fbNode, GROUPS: GROUPS, TYPE: TYPE, HOW: HOW, how: how, stepLabel: stepLabel, finished: finished, dayName: dayName, typeKey: typeKey, mainTitle: mainTitle, subTitle: subTitle, isWaiting: isWaiting, scene: scene, speakBtn: speakBtn, ttsFind: ttsFind, pronLine: pronLine, cardForms: cardForms, missionReport: missionReport, listenName: listenName, docParts: docParts, docHow: docHow, qBox: qBox, cueOf: cueOf, cueNode: cueNode, koTarget: koTarget, litNode: litNode },
     mount: function (root, opts) {
       document.documentElement.classList.add('sx');   // T077 앱 디자인 (app.css 'html.sx')
       var a = new App(root, opts);

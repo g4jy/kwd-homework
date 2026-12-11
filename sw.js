@@ -3,13 +3,15 @@ var CFG = { key: null, api: null };
 // 10/20 홈 화면 앱: 오프라인 껍데기 — 같은 사이트 화면 파일만. 서버(Apps Script) 요청·자료 조각(xe·cn·gl 등)·snapshot 은 손대지 않음
 /* 12/07 (선생님 "속도를 최대한 빠르게") 화면 파일 = '저장본 먼저, 뒤에서 새로 받아 다음 열기에'. 느린 망에서도 다시 열기는 망을 기다리지 않음.
  * 판이 섞이지 않게 화면 파일 전부를 한 묶음(캐시 하나 = kwd-shell-v93.<시각>)으로 다룸:
- *  - 설치: 묶음 하나를 통째로 받아(HTTP 캐시 건너뜀) 다 받았을 때만 '지금 묶음'으로 정함.
+ *  - 설치: 묶음 하나를 통째로 받아(파일마다 서버에 '바뀌었나' 물음 = no-cache) 다 받았을 때만 '지금 묶음'으로 정함.
+ *    12/10 SP1 속도: 옛 'reload'(HTTP 캐시 건너뜀)는 화면이 방금 받은 파일 약 240KB(압축)를 처음 열기 때 한 번 더 받았음. no-cache 는 ETag 로 물어
+ *    같으면 304(본문 없음)로 브라우저가 가진 것을, 다르면 새 파일을 받음 → 판이 섞이지 않는 것은 같음(뒤에서 새로 받기 refresh 와 같은 방식)
  *  - 화면 열기(navigate): 뒤에서 모든 화면 파일을 다시 받아 보고, 하나라도 다르면 새 묶음을 통째로 만들어 '다음 묶음'으로 둠.
  *    하나라도 못 받으면 아무것도 바꾸지 않음. 다음 화면 열기 맨 앞에서 '다음 묶음'을 '지금 묶음'으로 한 번에 바꿈(가리키는 이름 하나만 바꿈).
  *  - 한 화면(열기 한 번)이 부르는 파일은 그 열기 때의 묶음에서만 꺼냄(열다가 묶음이 바뀌어도 섞이지 않음).
  *  - 판 이름(VER)이 바뀌면 새 서비스 워커가 새 묶음을 받고 옛 판 캐시를 지움 → 다음 열기에 새 파일.
  * 되돌리기 = 이 파일을 12/07 앞 판(인터넷 먼저 · 8초 뒤 저장본)으로 되돌리고 판 이름을 한 칸 더 올림 */
-var VER = 'kwd-shell-v98', META = 'kwd-meta', SHELL_FILES = ['student.html', 'me.html', 'unit-meta.js', 'prefs/ui.json', 'app.css', 'student-v2.css', 'config.js', 'hangul.js', 'pron.js', 'ui.js', 'student.js', 'student-v2.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var VER = 'kwd-shell-v99', META = 'kwd-meta', SHELL_FILES = ['student.html', 'me.html', 'unit-meta.js', 'prefs/ui.json', 'app.css', 'student-v2.css', 'config.js', 'hangul.js', 'pron.js', 'ui.js', 'student.js', 'student-v2.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 var SCOPE = new URL('./', self.location).pathname, CHECK_GAP = 10000, lastCheck = 0, checking = null, pins = {};
 function metaKey(n) { return 'meta/' + VER + '/' + n; }
 function metaGet(n) { return caches.open(META).then(function (c) { return c.match(metaKey(n)); }).then(function (r) { return r ? r.text() : null; }); }
@@ -78,7 +80,7 @@ function tidy() {
 }
 self.addEventListener('install', function (e) {
   self.skipWaiting();
-  e.waitUntil(fetchAll('reload').then(saveBundle).then(function (b) { return metaPut('cur', b); }).catch(function () { /* 다음 열기에 refresh 가 묶음을 만듦 */ }));
+  e.waitUntil(fetchAll('no-cache').then(saveBundle).then(function (b) { return metaPut('cur', b); }).catch(function () { /* 다음 열기에 refresh 가 묶음을 만듦 */ }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('kwd-shell-') === 0 && !mine(k); }).map(function (k) { return caches.delete(k); })); })
