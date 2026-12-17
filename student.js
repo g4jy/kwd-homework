@@ -189,7 +189,7 @@
       this.data = d;
       this.day = d.day; this.overlayOutbox(); this.keepLocal(prevDay);
       // 보던 문항의 이 기기 상태(카드 순서·답면·방금 쓴 답)는 그대로
-      this.day.tasks.forEach(function (t) { var o = keep[t.task_id]; if (o) ['_q', '_att', '_first', '_phase', '_typed', '_rec', '_more', '_draft', '_lastImg', '_lastTyped', '_skipW', '_enPick'].forEach(function (f) { if (o[f] !== undefined) t[f] = o[f]; }); });
+      this.day.tasks.forEach(function (t) { var o = keep[t.task_id]; if (o) ['_q', '_att', '_first', '_phase', '_typed', '_rec', '_lastRec', '_more', '_draft', '_lastImg', '_lastTyped', '_skipW', '_enPick'].forEach(function (f) { if (o[f] !== undefined) t[f] = o[f]; }); });
       return;
     }
     this.data = d;
@@ -210,7 +210,12 @@
       var o = old[t.task_id]; if (!o) return;
       var ch = false, os = {}, om = {}; (o.steps || []).forEach(function (s) { if (s.sub) os[s.step_id] = s.sub; if (s.must_record) om[s.step_id] = 1; });
       t.steps.forEach(function (s) { if (om[s.step_id]) s.must_record = 1; });   // T117f 서버 값은 요청한 때 것 — 다시 녹음 표시 유지
-      t.steps.forEach(function (s) { if (!s.sub && os[s.step_id]) { s.sub = os[s.step_id]; ch = true; } });
+      t.steps.forEach(function (s) {
+        var prevSub = os[s.step_id]; if (!prevSub) return;
+        // 완료 기록(hw_done_)이 서버 답보다 먼저 빈 단계에 '이 기기에만' 표시를 붙이면, 방금 받은 채점 상태(기다리는 중)가 지워짐
+        var stub = s.sub && s.sub._local && !prevSub._local && prevSub.grade_status && prevSub.grade_status !== 'sending';
+        if (!s.sub || stub) { s.sub = prevSub; ch = true; }
+      });
       if (ch) { self.localCard(t); hit = true; }
       if (o.status === 'skipped' && !finished(t) && t.status !== 'skipped') { t.status = 'skipped'; hit = true; }
     });
@@ -239,7 +244,7 @@
     // 알림·이메일의 'Too busy today 😭' 링크(&busy=1) — 한 번 누른 것으로 끝 (화면에서 되돌리기 가능)
     if (U.qs('busy') === '1' && !self.busyDone) {
       self.busyDone = true;
-      try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])busy=1&?/, '$1').replace(/[?&]$/, '')); } catch (e) { /* 무시 */ }
+      try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])busy=1&?/, '$1').replace(/[?&]$/, '') + location.hash); } catch (e) { /* 무시 */ }
       if (!d.day.skipped_at && d.day.ratio < 0.999) self.skip(false);
     }
   };
@@ -374,7 +379,9 @@
     if (tm.lastWall) stepMs = Math.min(stepMs, Math.max(0, wall - tm.lastWall));
     var dwellMs = tm.dwell + (tm.openAt ? now - tm.openAt : 0);
     tm.stepStart = now; tm.lastWall = wall;
-    if (doneBtn) { doneBtn.disabled = true; doneBtn.setAttribute('aria-busy', 'true'); }   // 12/07 hw-14: 글을 'Sending…'으로 바꾸지 않음 — 화면은 바로 다음으로 가고(아래 optimistic), 다시 안 그려지는 곳에 'Sending…'이 남았음. 보내는 상태는 띠·알약
+    if (st._busy) return;
+    st._busy = true;
+    if (doneBtn) { doneBtn.disabled = true; doneBtn.setAttribute('aria-busy', 'true'); if (!doneBtn.getAttribute('data-label')) doneBtn.setAttribute('data-label', doneBtn.textContent); doneBtn.textContent = U.tx('Sending…', '보내는 중…'); }
     var m1 = getMedia ? getMedia() : Promise.resolve(null), m2 = getMedia2 ? getMedia2() : Promise.resolve(null);
     // T146q (선생님 A8·A9) 서버 답(녹음은 10초 걸리기도)을 기다리지 않음: 이 기기에서 이 단계를 먼저 끝난 것으로 → 목록 숫자·다음 단계가 바로.
     // 보내기는 Outbox 가 뒤에서 차례로(화면 아래 '보내는 중' 알약, ui.js netBusy). 카드는 부르는 쪽이 바로 다음 카드를 그림
@@ -402,13 +409,14 @@
       if (res.day && res.day.ratio > self.day.ratio) self.day.ratio = res.day.ratio;   // 진척 막대도 줄지 않게
       if (optimistic && self.open === t.task_id && !finished(t)) return;   // T146q 학생은 벌써 이 문항의 다음 단계를 하는 중 — 쓰던 것을 지우지 않게 다시 그리지 않음
       var away = self.open && self.open !== t.task_id;   // T146a 보내는 사이 다른 문항을 엶 → 그 화면(녹음·쓰던 답)은 다시 그리지 않고, 새 값은 닫을 때 받음
+      if (!away && self.view === 'task' && finished(t)) self.rerenderList();
       if (res.card && (self.dirty || res.card.status === 'sent' || res.card.status === 'done')) { if (away) { self.dirty = true; return; } self.dirty = false; return self.reloadDay(); }
       if (!away) self.rerenderList();
     }).catch(function (e) {
-      if (e.message === 'consent required') { st.sub = null; self.markDone(t, st, false); self.localCard(t); if (doneBtn) { doneBtn.disabled = false; doneBtn.textContent = doneBtn.getAttribute('data-label') || U.tx('Done ✓', '완료 ✓'); } self.data.student.consent_at = null; self.render(); return; }
+      if (e.message === 'consent required') { st._busy = false; st.sub = null; self.markDone(t, st, false); self.localCard(t); if (doneBtn) { doneBtn.disabled = false; doneBtn.textContent = doneBtn.getAttribute('data-label') || U.tx('Done ✓', '완료 ✓'); } self.data.student.consent_at = null; self.render(); return; }
       // T119 보내지 못해도 제자리에 멈추지 않음: 이 단계는 끝난 것으로 보고 다음으로 (네트워크 문제는 위 queued 길로 기기에 저장됨)
       st.sub = { grade_status: 'pending', auto: null, feedback: [], local_error: e.message }; t._active = null; self.localCard(t);
-      st._retry = function () { st.sub = null; self.localCard(t); self.submitStep(t, st, ans, getMedia, null, getMedia2); };   // T146u M4b
+      st._retry = function () { st._busy = false; st.sub = null; self.localCard(t); self.submitStep(t, st, ans, getMedia, null, getMedia2); };   // T146u M4b
       U.toast(e.message === 'already submitted' ? U.tx('Already sent.', '이미 보냈어요.') : U.tx('Could not send this step — moving on.', '이 단계는 보내지 못했어요. 다음으로 넘어가요.') + ' (' + e.message + ')');
       if (!(self.open && self.open !== t.task_id)) self.rerenderList();
     });
@@ -464,7 +472,7 @@
   /** T146t 보낸 뒤(채점 뒤에도) '다시 하기': 이 기기에서 문항을 다시 열고, 서버는 앞 기록을 남긴 채 새로 보낸 것을 씀 (student.skip_task redo) */
   App.prototype.redoTask = function (t) {
     var self = this;
-    t.steps.forEach(function (s) { if (s.kind === 'record' && recAgain(s.sub)) s.must_record = 1; s.sub = null; }); t._q = null; t._phase = null; t._typed = null;   // T117f t._rec = null; t._lastImg = null; t._lastTyped = null;
+    t.steps.forEach(function (s) { s._busy = false; if (s.kind === 'record' && recAgain(s.sub)) s.must_record = 1; s.sub = null; }); t._q = null; t._phase = null; t._typed = null; t._lastRec = null;   // T117f t._rec = null; t._lastImg = null; t._lastTyped = null;
     this.clearDone(t);   // T146zs
     this.localCard(t); t.status = 'open';
     if (U.PREVIEW) this.pvClear(t);
@@ -478,7 +486,7 @@
   App.prototype.redoStep = function (t, st) {
     var self = this;
     if (st.kind === 'record' && recAgain(st.sub)) st.must_record = 1;   // T117f
-    st.sub = null; t._rec = null; t._phase = null; t._q = null;
+    st._busy = false; st.sub = null; t._rec = null; t._lastRec = null; t._phase = null; t._q = null;
     this.markDone(t, st, false);   // T146zs
     this.localCard(t); t.status = 'open';
     if (U.PREVIEW) this.pvClear(t, st);
@@ -533,7 +541,7 @@
       if (d.student) { self.data = d; self._srvAt = Date.now(); U.dayCache.set(self.key, d); if (!self.dayOverride) self.sendOpen(d); }   // T146a 저장본도 새 값으로 · T146zy 날이 바뀌어 새 세트면 열람
       var keep = {}, prevDay = self.day; (self.day ? self.day.tasks : []).forEach(function (t) { keep[t.task_id] = t; });
       self.day = d.day;
-      self.day.tasks.forEach(function (t) { var o = keep[t.task_id]; if (o) { t._lastImg = o._lastImg; t._lastTyped = o._lastTyped; t._q = o._q; t._att = o._att; t._first = o._first; t._skipW = o._skipW; } });
+      self.day.tasks.forEach(function (t) { var o = keep[t.task_id]; if (o) { t._lastImg = o._lastImg; t._lastTyped = o._lastTyped; t._lastRec = o._lastRec; t._q = o._q; t._att = o._att; t._first = o._first; t._skipW = o._skipW; } });
       self.overlayOutbox(); self.keepLocal(prevDay);   // T146zr
       self.rerenderList();
     }

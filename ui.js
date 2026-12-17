@@ -625,8 +625,16 @@
   U.LOST_MAX = 300;
   U.REVIVE_MAX = 20;
   U.LOST_KV = 2;   // 간직 줄 형식 판 (옛 12/04 줄 = kv 없음 → 처음 열 때 대상에 넣음)
+  /* 12/17 선생님 미리 보기(#preview)를 학생 기기에서 열면 못 보낸 답이 지워졌음: 15초 타이머·온라인·화면 복귀가 미리 보기에서도 보내기를 불렀고,
+   * '미리 보기 — 저장 안 함' 거절을 서버 거절로 보고 줄에서 뺀 뒤 실패 줄에도 안 남김.
+   * → 미리 보기의 Outbox 는 이 기기의 답 줄(hw2_outbox_* 전부)을 읽지도 쓰지도 않고, 타이머·보내기도 없음(this.ro). 답 줄은 다음에 학생 화면으로 열 때 그대로 나감 */
   U.Outbox = function (name) {
-    this.key = 'hw2_outbox_' + name; this.mem = U.store.get(this.key, []); this.busy = false; this.wait = 2000; this.listeners = [];
+    this.key = 'hw2_outbox_' + name; this.busy = false; this.wait = 2000; this.listeners = [];
+    this.ro = !!U.PREVIEW;
+    this.lostKey = this.key + '_unsaved'; this.metaKey = this.lostKey + '_meta'; this.failKey = this.key + '_failed';
+    this.ver = null; this.next = 0;
+    if (this.ro) { this.mem = []; this.lost = []; this.failed = []; this.meta = {}; return; }
+    this.mem = U.store.get(this.key, []);
     // 12/04 저장 못 한 답(서버가 영영 받지 않음): 지우지 않고 이 폰에 남김 (빨간 띠 없이, 학생이 볼 수 있게)
     this.lostKey = this.key + '_unsaved'; this.lost = (U.store.get(this.lostKey, []) || []).filter(function (it) { return it && it.payload; });
     // 12/07 옛 형식(kv 없음, 7일 지난 것 포함)을 다시 보내기 대상으로 옮김 · 같은 client_id 는 하나만 (서버도 client_id 로 한 번만 씀)
@@ -670,7 +678,7 @@
       U.clientLog(p.key, 'held', { n: x.held, err: 'held ' + x.held + ' of ' + x.q + ' waiting for next_set', dayset_id: p.dayset_id, task_id: p.task_id, step_id: p.step_id });
     }, 15000);
     // T146zx 아직 못 보낸 답이 있으면 탭 닫기 전에 한 번 묻기(데스크톱 브라우저만 보임 — 답은 이 기기에 남아 다음에 열면 이어서 보냄)
-    window.addEventListener('beforeunload', function (e) { if (self.mem.length && !U.PREVIEW) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', function (e) { if (self.mem.length && !self.ro) { e.preventDefault(); e.returnValue = ''; } });
   };
   /** T146zx 보내기 상태 하나: saving(보내는 중) · retry(다시 보내는 중, 1~2번 실패) · stuck(3번 넘게 실패 — 답은 이 폰에) · failed(서버가 안 받음) · saved(모두 저장) */
   U.Outbox.prototype.state = function () {
@@ -696,6 +704,7 @@
   U.Outbox.prototype.save = function () {
     // T146zp 폰 저장 공간이 차면 답 줄이 저장되지 않아 앱을 닫으면 사라졌음 → 다시 받을 수 있는 화면 저장본부터 비우고 다시
     // 12/07 진척 저장본(hw_prog_) 먼저 → 그래도 모자라면 과제 화면 저장본(hw_day_*). 답 줄은 마지막까지 지킴
+    if (this.ro) return this.emit();   // 12/17 미리 보기: 답 줄을 쓰지 않음
     var self = this, ok = U.store.set(this.key, this.mem);
     if (!ok) ok = U.freeStore(function () { return U.store.set(self.key, self.mem); });
     if (!ok) ok = U.store.set(this.key, this.mem.filter(function (m) { return !m.payload.media; }));
@@ -707,6 +716,7 @@
   /** 12/07 간직 줄 쓰기: 한도(U.LOST_MAX)를 넘거나 공간이 없으면 ① 소리·사진을 빼고 글만(12/04) ② 그래도 안 되면 가장 오래된 것부터 뺌.
    *  뺀 것은 조용히 버리지 않음: 수를 폰(meta.dropped)과 서버 기록('unsaved_drop', 쓴 글 앞부분)에 남김 */
   U.Outbox.prototype.saveLost = function () {
+    if (this.ro) return;
     var gone = [];
     if (this.lost.length > U.LOST_MAX) gone = this.lost.splice(0, this.lost.length - U.LOST_MAX);
     var self = this, ok = U.store.set(this.lostKey, this.lost);
@@ -724,7 +734,7 @@
   /** T146zp 서버가 받지 않은 답 → 실패 줄(기기에 남김) + 서버 기록. 'already submitted' = 서버에 이미 있음 → 남기지 않음.
    *  12/04 실패 시각은 처음 거절된 때 그대로(다시 보내기로 7일이 늘지 않음). 다시 받을 수 없는 거절(no task·no step·no day)은 한 번 다시 보낸 뒤 '저장 못 한 답'으로 */
   U.Outbox.prototype.rejected = function (item, msg) {
-    if (/already submitted|미리 보기/.test(String(msg || ''))) return;
+    if (/already submitted/.test(String(msg || ''))) return;   // 12/17 '미리 보기' 거절은 여기까지 오지 않음(fail 이 줄에 그대로 둠)
     item.err = String(msg || 'error').slice(0, 80); item.failed_at = item.failed_at || Date.now(); item.tries = 0;
     item.rej = (item.rej || 0) + 1;
     if (U.PERM_REJ.test(item.err) && item.rej >= 2) return this.giveUp(item, 'rejected');
@@ -752,11 +762,12 @@
   U.Outbox.prototype.revive = function (v, days, ook) {
     var self = this;
     if (v) this.ver = v;
+    if (this.ro) return Promise.resolve(null);
     if (ook !== undefined) {
       this.orphanOk = !!ook;
       if (!ook && this.meta.ook) { delete this.meta.ook; U.store.set(this.metaKey, this.meta); }   // 옛 서버로 돌아감 → 다음에 다시 켜지면 또 한 번 처음
     }
-    if (!v || U.PREVIEW || !this.lost.length) return Promise.resolve(null);
+    if (!v || !this.lost.length) return Promise.resolve(null);
     if (this._reviving || this.busy || this.mem.length) { this._revArgs = [v, days, ook]; return Promise.resolve(null); }
     this._revArgs = null;
     var ok2 = !!this.orphanOk;
@@ -818,14 +829,14 @@
   U.Outbox.prototype.seenLost = function () { this.lost.forEach(function (it) { it.seen = 1; }); this.save(); };
   /** T146zp '다시 보내기': 실패 줄을 보낼 줄 뒤로 */
   U.Outbox.prototype.retryFailed = function () {
-    if (!this.failed.length) return;
+    if (this.ro || !this.failed.length) return;
     this.mem = this.mem.concat(this.failed.map(function (it) { delete it.err; it.tries = 0; return it; })); this.failed = [];
     this.save(); this.flush();
   };
   /** 12/04 넘기기 확인을 기다리는 답이 줄 맨 앞에 있으면 넘기기를 다시 해 봄 (화면 App.retryAdv). 다시 하는 간격 15초 → 30초 → … 5분.
    *  force = 인터넷이 돌아옴·앱으로 돌아옴·'지금 보내기' → 간격 무시. 답 자체는 넘기기가 끝날 때까지 보내지 않음(먼저 보내면 새 세트 복습 카드가 빠짐) */
   U.Outbox.prototype.kickAdv = function (force) {
-    if (!this.onHeld || !this.mem.length || !U.adv || !this.mem.some(function (it) { return U.adv.holds(it.payload); })) { this.advTry = 0; this.advNext = 0; return; }   // 12/12 맨 앞이 아니어도
+    if (this.ro || !this.onHeld || !this.mem.length || !U.adv || !this.mem.some(function (it) { return U.adv.holds(it.payload); })) { this.advTry = 0; this.advNext = 0; return; }   // 12/12 맨 앞이 아니어도
     var now = Date.now();
     if (force) { this.advTry = 0; this.advNext = 0; }
     if (now < (this.advNext || 0)) return;
@@ -841,7 +852,7 @@
   U.PENDING_REPEAT_MS = 864e5;
   U.PENDING_CLEAR_LOG = true;
   U.Outbox.prototype.report = function (key) {
-    if (this._reported || U.PREVIEW) return; this._reported = true;
+    if (this._reported || this.ro) return; this._reported = true;
     var now = Date.now(), old = this.mem.filter(function (it) { return now - (it.at || 0) > 600000; }), f = this.failed.length;
     if (!old.length && !f) return;
     var p = (old[0] || this.failed[0] || {}).payload || {};
@@ -854,7 +865,7 @@
   };
   U.Outbox.prototype.send = function (action, payload) {
     var self = this;
-    if (U.PREVIEW) { var pe = new Error('미리 보기 — 저장 안 함'); pe.server = true; pe.preview = true; return Promise.reject(pe); }
+    if (this.ro) { var pe = new Error('미리 보기 — 저장 안 함'); pe.server = true; pe.preview = true; return Promise.reject(pe); }
     payload.client_id = payload.client_id || U.cid();
     var item = { action: action, payload: payload, tries: 0, at: Date.now() };
     this.mem.push(item); this.save();
@@ -863,7 +874,7 @@
   /* T146zb 소리·사진 없는 제출이 줄에 여럿이면 한 번에 (student.steps, 최대 20개) — 서버 한 번 여는 데 2~5초라 카드 10장이 50초 → 한 번 */
   U.Outbox.prototype.batch = function () {
     var i0 = this.freeAt();
-    if (this.noBatch || U.PREVIEW || i0 < 0 || this.mem[i0].tries) return null;   // T125 한 번 실패한 답은 혼자 보냄 (묶음째 계속 막히지 않게)
+    if (this.noBatch || this.ro || i0 < 0 || this.mem[i0].tries) return null;   // T125 한 번 실패한 답은 혼자 보냄 (묶음째 계속 막히지 않게)
     var out = [];
     for (var i = i0; i < this.mem.length && out.length < 20; i++) {
       var it = this.mem[i], p = it.payload || {};
@@ -875,6 +886,7 @@
   };
   U.Outbox.prototype.flush = function () {
     var self = this;
+    if (this.ro) return;   // 12/17 미리 보기: 보내지 않음 (답 줄을 건드리지 않음)
     if (!this.busy && !this.mem.length && this._repWatch) {   // 12/10 보고(report)한 오래된 답이 이 열기에서 다 나감 → 한 번 알림
       var w = this._repWatch; this._repWatch = null;
       if (U.PENDING_CLEAR_LOG) U.clientLog(w.key, 'pending_clear', { n: w.n, err: 'cleared=' + w.n + ' failed=' + this.failed.length, dayset_id: w.p.dayset_id, task_id: w.p.task_id, step_id: w.p.step_id });
@@ -913,6 +925,8 @@
   };
   U.Outbox.prototype.fail = function (item, err) {
     var self = this;
+    // 12/17 '미리 보기 — 저장 안 함'(U.call0 이 서버에 보내지 않고 돌려준 거절)은 서버 거절이 아님 → 답을 줄에서 빼지 않고 그대로 둠
+    if (err && err.preview) { if (item.reject) { item.reject(err); item.resolve = null; item.reject = null; } return; }
     (function () {
       var transient = err.server && /^server: |lock|timed out|시간/i.test(String(err.message || ''));   // 서버가 바쁨(잠금 대기) → 다시 보냄. 잘못된 요청만 버림
       if (err.server && !transient) { self.drop(item); self.rejected(item, err.message); self.save(); if (item.reject) item.reject(err); self.flush(); return; }

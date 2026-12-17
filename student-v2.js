@@ -184,6 +184,7 @@
     if (this.view === 'todo') return this.renderTodo();
     if (this.view === 'nextwait' && this._nextBusy) return this.root.querySelector('[data-act="next-loading"]') ? null : this.waitNext();   // 11/23 다음 과제 받는 중에는 다른 다시 그리기가 화면을 덮지 않음
     if (this.view === 'task' && this.task(this.cur)) return this.renderTask();
+    if (this.view === 'complete' && allDone(this.day)) return this.renderComplete();
     if (this.view === 'progress' && this._prog) return this.drawProgress(this._prog);
     if (this.view === 'settings') return this.renderSettings();
     if (this.view === 'langs') return this.renderLangs();
@@ -330,6 +331,7 @@
     var skipTs = [], earlier = this.todoRows();
     gs.forEach(function (x) { x.ts.forEach(function (t) { if (t.status === 'skipped') skipTs.push(t); }); });
     var scr = el('section', { class: 'screen' });
+    scr.appendChild(el('p', { class: 'teacher-line', 'data-act': 'teacher-line' }, U.tx('Dongjae checks this before your next lesson', '동재 선생님이 다음 수업 전에 확인해요', 2)));
     this.leftLoad();
     var ask = this.leftAsk(); if (ask) scr.appendChild(ask);
     if (this.dayOverride && gs.length && gs.every(function (x) { return x.n === x.ts.length; })) leftMark(this.dayOverride);   // (건너뜀 포함 '끝' = 예전 그대로)   // 하다 만 세트를 끝냄 → 다시 안 물음
@@ -339,6 +341,12 @@
     var heroSub = allFin ? null : nDone ? U.tx(nDone + ' of ' + nAll + ' done', nAll + '문항 중 ' + nDone + '개 끝', 2) : U.tx(nAll + (nAll === 1 ? ' item' : ' items'), nAll + '문항', 2);
     scr.appendChild(el('div', { class: 'hero2', 'data-act': 'hero', 'data-min': String(minLeft), 'data-items': String(nAll), 'data-done': String(nDone) },
       el('div', { class: 'hero-n', 'data-act': 'hero-n' }, heroBig), heroSub ? el('p', { class: 'hero-sub', 'data-act': 'hero-sub' }, heroSub) : null, prog(nAll ? nDone / nAll : 0),
+      (function () {
+        if (!nAll || nAll > 8) return null;
+        var row = el('div', { class: 'segs', 'data-act': 'task-segs' });
+        day.tasks.forEach(function (t) { row.appendChild(el('i', { class: finished(t) ? 'on' : '' })); });
+        return row;
+      })(),
       day.waiting_review ? el('p', { class: 'hint1', style: { textAlign: 'left' }, 'data-act': 'waiting-review' }, L.waitShort) : null,
       startedNote(day, d.student && d.student.tz),
       skipTs.length ? el('button', { class: 'linkbtn', type: 'button', 'data-act': 'skip-redo-all', 'data-n': String(skipTs.length), onclick: function () { var t = skipTs[0]; self.unskipTask(t); self.goTask(t.task_id); } },
@@ -369,7 +377,7 @@
       var sub = el('div', { class: 'sub' + (open ? ' open' : ''), id: pid, 'data-act': 'group-body', 'data-group': x.g },
         el('div', { class: 'sub-in' }, x.ts.map(function (t) { return self.subRow(t); })));
       var row = el('button', { class: 'row-card' + (all ? ' done' : ''), type: 'button', 'data-group': x.g, 'data-act': 'group', 'aria-expanded': String(open), 'aria-controls': pid,
-        onclick: function () { self.toggleGroup(x.g); } },
+        onclick: function (e) { if (e.target.closest && e.target.closest('.chev')) { self.toggleGroup(x.g); return; } self.goGroup(x.g); } },
         el('span', { class: 'ic' }, ic(GI[x.g] || 'lines')), el('span', { class: 't' }, L.g[x.g] || x.g),
         self.sendBadge(x.ts.map(function (t) { return t.task_id; })),
         all ? el('span', { class: 'chk', 'aria-label': L.done }, ic('check')) : el('span', { class: 'n' }, x.r + '/' + x.ts.length),
@@ -400,7 +408,7 @@
       [].forEach.call(document.querySelectorAll('[data-act="save-state"]'), function (x) { paintSave(x, self.box); });
       if (self.box.state().s === 'saved') [].forEach.call(document.querySelectorAll('div[data-act="sending-note"].tiny'), function (x) { x.textContent = x.getAttribute('data-hand') ? U.tx('Saved ✓ Your mark comes in a few minutes.', '저장했어요 ✓ 채점 결과는 몇 분 뒤에 나와요.') : U.tx('Saved ✓', '저장했어요 ✓'); });
       var p = self.pendingIds();   // T146zx 다 보낸 행의 '보내는 중' 표 지우기
-      [].forEach.call(document.querySelectorAll('[data-act="row-sending"]'), function (x) { if (!(x.getAttribute('data-ids') || '').split(' ').some(function (k) { return p[k]; })) x.remove(); });
+      [].forEach.call(document.querySelectorAll('[data-act="row-sending"]'), function (x) { if (!(x.getAttribute('data-ids') || '').split(' ').some(function (k) { return p[k]; })) x.remove(); else if (!x.classList.contains('bad')) { var wl = waitLbl(self.box); if (x.textContent !== wl) x.textContent = wl; } });   // 12/18 오래 못 보내면 행 표도 'On this phone'
     }); }
     return n;
   };
@@ -441,9 +449,9 @@
       return;
     }
     if (x.s === 'saved') { head(U.tx('Saved', '저장됨', 1)); if (x.nl) sub(U.tx('Your other answers are saved.', '다른 답은 저장됐어요.')); return; }   // 12/11 HW2 B4 'Done' 은 하루가 끝났을 때만
-    if (x.s === 'stuck') {
-      head(U.tx('Not sent yet', '아직 못 보냄', 1));
-      sub(U.tx(q + (q > 1 ? ' answers are' : ' answer is') + ' kept on this phone. It keeps trying by itself.', '답 ' + q + '개가 이 폰에 있어요. 저절로 다시 보내요.'));
+    if (x.s === 'stuck') {   // 12/18 (S012 12/15: 서버 쪽 저장 공간이 차서 반나절 못 받음 → 학생은 '앱이 고장'으로 봄) 잃은 것 없음·할 일 없음을 먼저 말함
+      head(U.tx('Not sent yet — your answers are safe', '아직 못 보냄 — 답은 안전해요', 1));
+      sub(U.tx(q + (q > 1 ? ' answers are' : ' answer is') + ' saved on this phone. They are sent automatically while the app is open — closing it is fine, nothing is lost. You can keep going.', '답 ' + q + '개가 이 폰에 저장돼 있어요. 앱이 열려 있으면 저절로 보내져요 — 앱을 닫아도 잃어버리지 않아요. 계속해도 돼요.'));
       n.appendChild(B(U.tx('Send again', '다시 보내기', 1), 'sm', function () { box.next = 0; box.wait = 2000; box.flush(); }, { 'data-act': 'resend-now' }));
       return;
     }
@@ -648,8 +656,10 @@
     var p = this.pendingIds(), on = ids.filter(function (x) { return p[x]; });
     if (!on.length) return null;
     var bad = on.some(function (x) { return p[x] === 'bad'; });
-    return el('span', { class: 'sbadge ' + (bad ? 'bad' : 'wait'), 'data-act': 'row-sending', 'data-ids': ids.join(' ') }, bad ? U.tx('Not saved', '저장 안 됨', 1) : U.tx('Sending', '보내는 중', 1));
+    return el('span', { class: 'sbadge ' + (bad ? 'bad' : 'wait'), 'data-act': 'row-sending', 'data-ids': ids.join(' ') }, bad ? U.tx('Not saved', '저장 안 됨', 1) : waitLbl(this.box));
   };
+  /* 12/18 (S012 12/15 'Sending' 이 반나절 남음) 행 표: 보내는 중이면 'Sending', 여러 번 못 보냈거나(stuck) 넘기기를 기다리면(held) 'On this phone' */
+  function waitLbl(box) { var s = box && box.state ? box.state().s : ''; return s === 'stuck' || s === 'held' ? U.tx('On this phone', '폰에 있음', 1) : U.tx('Sending', '보내는 중', 1); }
   App.prototype.subRow = function (t) {
     var self = this, it = itemText(t), fin = finished(t);
     var dn = (t.steps || []).filter(function (s) { return s.sub; }).length, n = (t.steps || []).length;
@@ -692,16 +702,22 @@
     var ts = this.day.tasks.filter(function (t) { return grpOf(t) === self.g; });
     var nx = ts.filter(function (t) { return t.task_id !== cur && !finished(t); })[0];
     if (nx) return this.goTask(nx.task_id);
+    if (allDone(this.day)) { this.open = null; this.view = 'complete'; this.render(); window.scrollTo(0, 0); return; }
     this.closeTask();
+  };
+  App.prototype.renderComplete = function () {
+    var self = this, top = el('header', { class: 'bar-top' }, el('h1', {}, L.allDone));
+    var scr = el('section', { class: 'screen', 'data-act': 'complete' }, this.saveNode(), this.endCard(0, 0));
+    var foot = el('footer', { class: 'foot' }, B(U.tx('Back to today', '오늘로 돌아가기', 1), 'pri', function () { self.view = 'list'; self.open = null; self.render(); window.scrollTo(0, 0); }, { 'data-act': 'back-today' }));
+    if (!this._hap) { this._hap = 1; try { if (localStorage.getItem('hw_haptic') !== '0' && navigator.vibrate) navigator.vibrate(12); } catch (e) { /* 없음 */ } }
+    return this.shell(top, scr, foot);
   };
 
   /* T146zx 선생님 11/04: 그날 마지막 단계를 끝내면 바로 끝 화면(맨 위 노란 '보내는 중…' → 초록 'Done ✓'). 보내기는 뒤에서 이어짐 */
   function allDone(day) { return !!(day && day.tasks && day.tasks.length && day.tasks.every(finished)); }
   var submit0 = App.prototype.submitStep;
   App.prototype.submitStep = function () {
-    var self = this, was = allDone(this.day), r = submit0.apply(this, arguments);
-    if (!was && allDone(this.day) && this.view === 'task') setTimeout(function () { if (self.view === 'task' && allDone(self.day)) self.closeTask(); }, 0);
-    return r;
+    return submit0.apply(this, arguments);
   };
   App.prototype.afterTask = function () { this.nextTask(); };   // T119 넘어가기 뒤: 같은 묶음 다음 문항, 없으면 목록
 
@@ -794,10 +810,16 @@
   App.prototype.renderProgress = progressStub;
 
   /* ---------- 메뉴(알림 옆): 알림·선생님 설명·지난 세트 · 쉬기 · 쓰기 방식 · 카드 타자 · 언어 · 알림 받기 ---------- */
+  function closeSheet(sh) {
+    if (!sh || !sh.parentNode || sh._out) return;
+    sh._out = 1; sh.classList.add('out');
+    var ms = 180; try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0; } catch (e) { /* 없음 */ }
+    setTimeout(function () { if (sh.parentNode) sh.remove(); }, ms);
+  }
   App.prototype.sheet = function (title, rows, act) {
     var sh = el('div', { class: 'sheet bottom', role: 'dialog', 'aria-label': title, 'data-act': act }, el('div', { class: 'wrap' }, el('h2', {}, title), rows,
-      B(L.close, '', function () { sh.remove(); }, { 'data-act': act + '-close' })));
-    sh.addEventListener('click', function (e) { if (e.target === sh) sh.remove(); });
+      B(L.close, 'ghost', function () { closeSheet(sh); }, { 'data-act': act + '-close' })));
+    sh.addEventListener('click', function (e) { if (e.target === sh) closeSheet(sh); });
     document.body.appendChild(sh);
     return sh;
   };
@@ -914,19 +936,30 @@
   App.prototype.askWrite = function (then, change) {
     var self = this, touch = U.hasTouch(), sh = null, opts = [['pad', L.pad], ['paper', L.paper]];
     if (this.data.student.allow_type) opts.push(['type', L.typing]);
-    var sug = touch ? 'pad' : 'paper';
-    sh = this.sheet(L.howWrite, opts.map(function (o) {
-      return mrow(o[0] === 'pad' ? 'pen' : o[0] === 'paper' ? 'book' : 'lines', o[1], o[0] === (change ? U.writeMode() : sug) ? '✓' : null, function () {
-        U.setWriteMode(o[0]); U.call('student.device', { key: self.key, mode: o[0], touch: touch }).catch(function () {}); sh.remove(); then();
+    var sug = touch ? 'pad' : 'paper', pick = change ? (U.writeMode() || sug) : sug;
+    var rows = opts.map(function (o) {
+      return mrow(o[0] === 'pad' ? 'pen' : o[0] === 'paper' ? 'book' : 'lines', o[1], null, function () {
+        pick = o[0];
+        [].forEach.call(sh.querySelectorAll('[data-act^="mode-"]'), function (b) {
+          if (b.getAttribute('data-act') === 'mode-start') return;
+          var on = b.getAttribute('data-act') === 'mode-' + pick;
+          b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.classList.toggle('on', on);
+        });
       }, 'mode-' + o[0]);
-    }), 'device-ask');
+    });
+    rows.push(el('div', { class: 'actions' }, B(U.tx('Start', '시작'), 'pri', function () {
+      if (!U.PREVIEW) { U.setWriteMode(pick); U.call('student.device', { key: self.key, mode: pick, touch: touch }).catch(function () {}); }
+      closeSheet(sh); then();
+    }, { 'data-act': 'mode-start' })));
+    sh = this.sheet(L.howWrite, rows, 'device-ask');
+    var cur = sh.querySelector('[data-act="mode-' + pick + '"]'); if (cur) { cur.setAttribute('aria-pressed', 'true'); cur.classList.add('on'); }
   };
   App.prototype.deviceAsk = function () { return null; };
 
   /* 다시 불러와도 지금 보던 카드 면(답면·녹음·펼침)은 그대로 */
   var oldReload = App.prototype.reloadDay;
   App.prototype.reloadDay = function () {
-    var keep = {}, F = ['_phase', '_typed', '_rec', '_more', '_draft', '_lastImg', '_lastTyped', '_skipW', '_enPick', '_prac', '_q', '_att', '_first'];   // T132 _prac
+    var keep = {}, F = ['_phase', '_typed', '_rec', '_lastRec', '_more', '_draft', '_lastImg', '_lastTyped', '_skipW', '_enPick', '_prac', '_q', '_att', '_first'];   // T132 _prac
     (this.day ? this.day.tasks : []).forEach(function (t) { keep[t.task_id] = t; });
     var self = this;
     return oldReload.call(this).then(function (r) {

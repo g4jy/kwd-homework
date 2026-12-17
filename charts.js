@@ -185,7 +185,7 @@
     return div(o.wide ? 'bars-wide' : '', rows.map(function (r) {
       var tr = document.createElement('span'); tr.className = 'track'; var i = document.createElement('i');
       i.style.width = Math.round(Math.max(0, Math.min(1, r.value || 0)) * 100) + '%'; if (r.color) i.style.background = r.color; tr.appendChild(i);
-      var a = document.createElement('span'); a.textContent = r.label; var b = document.createElement('span'); b.className = 'tiny'; b.textContent = r.note || '';
+      var a = document.createElement('span'); a.textContent = r.label; var b = document.createElement('span'); b.className = 'tiny'; b.textContent = r.note || (Math.round((r.value || 0) * 100) + '%');
       var row = div('bar-row', [a, tr, b]); row.title = r.title || ''; return row;
     }));
   };

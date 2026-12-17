@@ -129,7 +129,7 @@
     if (!pWait) scr.appendChild(el('div', { class: 'card2' },
       el('div', { class: 'pair' }, el('div', {}, el('b', { 'data-act': 'p-known' }, String(p.words_known || 0)), el('p', { class: 'cap' }, L.known)),
         el('div', {}, el('b', { 'data-act': 'p-week' }, thisWeek + '/7'), el('p', { class: 'cap' }, L.week))),
-      el('div', { class: 'bars', 'aria-hidden': 'true', 'data-act': 'p-bars' }, cnt.map(function (n, k) { return el('i', { class: k === cnt.length - 1 ? 'on' : '', style: { height: Math.max(4, Math.round(n / 7 * 100)) + '%' } }); })),
+      el('div', { class: 'bars', 'data-act': 'p-bars' }, cnt.map(function (n, k) { return el('span', { class: 'bar-i' }, el('i', { class: k === cnt.length - 1 ? 'on' : '', style: { height: Math.max(4, Math.round(n / 7 * 100)) + '%' } }), el('span', { class: 'bar-n' }, String(n))); })),
       el('p', { class: 'cap', style: { marginTop: '10px' } }, L.weeks)));
     var mk = this.data.marks || [];
     var fs = this._pFold || (this._pFold = {});   // 12/07 펼친 줄은 다시 그려도(뒤에서 새 값) 그대로
