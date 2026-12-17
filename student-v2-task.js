@@ -174,7 +174,7 @@
       if (typed) { ans.typed = typed.text; delete ans.rating; if (typed.cf) ans.cf = typed.cf[0]; }   // T130c 서버도 틀림
       else if (att > 1 && tries && tries[0]) { ans.typed = tries[0]; delete ans.rating; }   // T131b 마지막엔 안 썼어도 처음 쓴 답으로 채점 (첫 시도 기준 = 옛 rating 과 같음)
       if (firstHint) { ans.hint = 1; if (ans.rating > 2) ans.rating = 2; }   // T094 서버도 같은 상한 · T131b 첫 시도에 누른 힌트만 (점수는 첫 시도 기준)
-      if (t._tip[idx + ':0']) { ans.tip = 1; ans.hint = 1; if (ans.rating > 2) ans.rating = 2; U.tipLog({ d: self.day && self.day.dayset_id, t: t.task_id, s: step.step_id, tip: t._tip[idx + ':0'] === 2 ? 2 : 1, sent: { rating: ans.rating, hint: 1 } }); }   // E 첫 시도에 '혀끝' = 서버엔 힌트 + 거의/모름(아는 값), 폰엔 혀끝 기록
+      if (t._tip[idx + ':0']) { var tv0 = t._tip[idx + ':0']; ans.tip = 1; ans.hint = 1; if (ans.rating > 2) ans.rating = 2; U.tipLog({ d: self.day && self.day.dayset_id, t: t.task_id, s: step.step_id, tip: tv0 === 3 ? 3 : tv0 === 2 ? 2 : 1, sent: ans.typed !== undefined ? { typed: 1, hint: 1 } : { rating: ans.rating, hint: 1 } }); }   // E 첫 시도에 '혀끝' = 서버엔 힌트 + 거의/모름(아는 값), 폰엔 혀끝 기록 · 12/18 tip 3 = 힌트 본 뒤 직접 씀(서버는 쓴 답 채점 + 힌트 상한)
       if (t._hintLog && t._hintLog[idx]) ans.hint_log = t._hintLog[idx].slice(0, 3);
       if (rr) ans.said = 1;
       self.submitStep(t, step, ans, rr ? function () { return U.blobToB64(rr.blob).then(function (b64) { return { b64: b64, mime: rr.mime }; }); } : null, null);
@@ -182,10 +182,23 @@
       self.render();   // T140 다음 카드를 바로 (보내기는 줄에서 차례로)
     }
     if (phase === 'front' && tip === 'open') {   // E 힌트를 본 뒤: [그래도 몰라요]=1(다시 나옴) · [이제 알아요]=2(거의 = FSRS Hard). 누르면 답을 보여 주고 [Next]
-      inn.appendChild(el('p', { class: 'hint1', 'data-act': 'tip-note' }, U.tx('Try to say it now, then tap one.', '이제 떠올려 보고 하나를 누르세요.', 1)));
+      // 12/18 (S012 '힌트를 누르면 직접 써서 끝낼 수 없음') 힌트 뒤에도 답 칸을 둠: 쓰면 [Know it] 이 [Check] 로 바뀌고 쓴 답을 채점(힌트 표시는 그대로 → 서버 상한 2).
+      //   안 쓰면 옛 그대로 [Don't know]=1 · [Know it]=2. 12/11 HW2 C1 에서 힌트 단추 둘을 하나로 합칠 때 '힌트 뒤 쓰기'(T094 칸 옆 Hint)가 함께 빠졌던 것 (kwd-ops PR #3 와 같은 고침)
+      inn.appendChild(el('p', { class: 'hint1', 'data-act': 'tip-note' }, U.tx('Type it now, or tap one.', '이제 써 보거나 하나를 누르세요.', 1)));
       var pickTip = function (r) { return function () { t._tip[hkey] = r; t._phase = idx; t._draft = null; self.render(); }; };
+      var yesB = null, tipDone = false, tipTyped = function (v) {
+        if (tipDone) return; tipDone = true;
+        var ck = U.cardCheck(v, c); t._typed = { idx: idx, text: v, status: ck.status, target: ck.target, pd: ck.pd || null, cf: ck.cf || null };
+        t._tip[hkey] = 3; t._phase = idx; t._draft = null; self.render();
+      };
+      var tinp = U.textInput({ placeholder: /\s/.test(String(c.ko || '').trim()) ? L.typePhrase : L.typeHere, lang: 'ko', onEnter: function () { U.readKo(tinp, function (v) { if (v) tipTyped(v); }); } });
+      if (t._draft && t._draft.idx === idx) tinp.value = t._draft.v;
+      tinp.addEventListener('input', function () { t._draft = { idx: idx, v: tinp.value }; if (yesB) { var lb = tinp.value.trim() ? L.check : L.got; if (yesB.textContent !== lb) yesB.textContent = lb; } });
+      inn.appendChild(el('div', { class: 'card-in ans-row', 'data-act': 'ans-row' }, tinp, this.micSq(t, idx)));
+      if (rec) inn.appendChild(el('div', { class: 'rec-ok', 'data-act': 'rec-ok' }, el('p', { class: 'hint1' }, L.recOk), U.player(URL.createObjectURL(rec.blob), { sec: rec.sec, act: 'my-rec' })));
       foot.appendChild(B(L.again, 'bad2', pickTip(1), { 'data-rate': '1', 'data-act': 'tip-no' }));   // 12/11 HW2 C4 이름은 앱과 같게(보내는 값 1·2 는 그대로)
-      foot.appendChild(B(L.got, 'ok2', pickTip(2), { 'data-rate': '2', 'data-act': 'tip-yes' }));
+      yesB = B(String(tinp.value || '').trim() ? L.check : L.got, 'ok2', function () { if (tipDone) return; U.readKo(tinp, function (v) { if (v) tipTyped(v); else pickTip(2)(); }); }, { 'data-rate': '2', 'data-act': 'tip-yes' });
+      foot.appendChild(yesB);
     } else if (phase === 'front') {
       if (c.chunk) inn.appendChild(el('p', { class: 'hint1' }, L.phrase));
       // 12/11 HW2 C1 'Guess first, then check' · 답 모양 예 · 손글씨 자판 안내 줄은 뺌 (안내는 칸 안 흐린 글로)
@@ -208,7 +221,7 @@
       // E 혀끝: [On the tip of my tongue · show a hint](보조) + [답 보기](주). 답이 다 보이는 뒷면에서는 힌트가 뜻이 없어 앞면에 둠
       foot.appendChild(B(L.hint, 'tip2', function () {   // 12/11 HW2 라절 'Hint'
         if (revealing) return;
-        t._hint[hkey] = 1; t._tip[hkey] = 'open'; t._draft = null;
+        t._hint[hkey] = 1; t._tip[hkey] = 'open'; t._draft = { idx: idx, v: inp.value };   // 12/18 쓰던 글은 힌트 뒤 칸에 그대로
         (t._hintLog = t._hintLog || {})[idx] = (t._hintLog[idx] || []).concat([{ att: (t._att[idx] || 0) + 1, ms: Date.now() - shownAt, tip: 1 }]);
         self.render();
       }, { 'data-act': 'tip' }));
@@ -338,9 +351,12 @@
       var fbn = H.fbNode(t); if (fbn) return fbn;
       var ins = U.choiceIns(t);   // T093 R77 고르기 문항 = 누르기만('write the whole sentence' 지움)
       var cut = ins.search(/:\s*(?=[^:]*[가-힣])[^:]*$/);
-      if (cut > 0 && /[A-Za-z]/.test(ins.slice(0, cut))) return el('div', { class: 'pgroup' }, el('p', { class: 'dir2', lang: 'en', 'data-act': 'directive' }, ins.slice(0, cut).trim()),
-        fixMarked(this.markable(ins.slice(cut + 1).trim(), { cls: 'mat2', task_id: t.task_id, where: 'grammar' }), t.fix));
-      return fixMarked(this.markable(ins, { cls: 'prompt2 en', task_id: t.task_id, where: 'grammar' }), t.fix);
+      var node = (cut > 0 && /[A-Za-z]/.test(ins.slice(0, cut))) ? el('div', { class: 'pgroup' }, el('p', { class: 'dir2', lang: 'en', 'data-act': 'directive' }, ins.slice(0, cut).trim()),
+        fixMarked(this.markable(ins.slice(cut + 1).trim(), { cls: 'mat2', task_id: t.task_id, where: 'grammar' }), t.fix))
+        : fixMarked(this.markable(ins, { cls: 'prompt2 en', task_id: t.task_id, where: 'grammar' }), t.fix);
+      var stem = t.stem_ko || t.sentence || '';
+      if (stem && node.textContent.indexOf(stem) < 0) node = el('div', { class: 'pgroup' }, node, el('div', { class: 'prompt2 mat2', lang: 'ko', 'data-act': 'grammar-stem' }, stem));
+      return node;
     }
     if (t.type === 'ctx') {   // 12/11 HW2 D1 뜻 힌트: 서버 자료에 영어 뜻(hint_en·sentence_en·en)이 있을 때만 (스스로 공부 판과 같은 자리). 지금 서버는 안 보냄 = 안 보임
       var cm = fixMarked(this.markable(t.sentence, { cls: 'prompt2 mat2', task_id: t.task_id, where: 'context' }), t.fix), ce = t.hint_en || t.sentence_en || t.en;
@@ -434,7 +450,8 @@
     var holder = null;
     if (db) {
       holder = db.parentNode; db.className = 'btn pri';
-      if (db.getAttribute('data-act') !== 'check') { var lb = L.next; db.textContent = lb; db.setAttribute('data-label', lb); }   // 12/11 HW2 'Done' 은 단추 이름으로 쓰지 않음
+      if (db.getAttribute('data-act') !== 'check') { var lb = (st.kind === 'hand' || st.kind === 'ko_answer') ? U.tx('Submit answer', '답 보내기') : L.next; db.textContent = lb; db.setAttribute('data-label', lb); }   // 12/11 HW2 'Done' 은 단추 이름으로 쓰지 않음
+      if (st.kind === 'record') db.className = 'btn';
     }
     card.appendChild(box);
     cur.appendChild(card);
@@ -485,7 +502,7 @@
     if (ctxPick) { var wy = box.querySelector('[data-act="why"]'); if (wy) wy.remove(); }
     if (cue && cue.querySelector('.ask-fmt')) { var sl = inn.querySelector('[data-act="step-label"][data-step="' + st.step_id + '"]'); if (sl) sl.remove(); }   // 12/07 hw-14 같은 말 두 줄 → 형식 줄 하나
     var db = box.querySelector('[data-act="done"]') || box.querySelector('[data-act="check"]');   // 12/11 HW2 고르기 'Check' 도 아래 고정 큰 단추 하나로 (cardStageB 와 같음)
-    if (db) { var holder = db.parentNode; db.className = 'btn pri'; if (/Done|완료/.test(db.textContent)) { db.textContent = L.next; db.setAttribute('data-label', L.next); } foot.appendChild(db); if (holder && holder !== box && !holder.childNodes.length) holder.remove(); }
+    if (db) { var holder = db.parentNode; db.className = st && st.kind === 'record' ? 'btn' : 'btn pri'; if (db.getAttribute('data-act') !== 'check') { var lb2 = (st && (st.kind === 'hand' || st.kind === 'ko_answer')) ? U.tx('Submit answer', '답 보내기') : L.next; db.textContent = lb2; db.setAttribute('data-label', lb2); } foot.appendChild(db); if (holder && holder !== box && !holder.childNodes.length) holder.remove(); }
     inn.appendChild(box);
     return stage;
   };
@@ -515,6 +532,8 @@
       inn.appendChild(el('p', { class: 'prompt2', 'data-act': 'diag-done' }, U.tx('Thank you! ' + t.steps.length + ' questions done.', '고마워요! ' + t.steps.length + '문항 끝.')));
     } else {
       var pn = this.promptNode(t); if (pn) inn.appendChild(pn);
+      if (t.type === 'mission') (t.turns || []).forEach(function (q) { inn.appendChild(el('div', { class: 'bubble', 'data-act': 'kept-q', lang: 'en' }, q)); });
+      if (t._lastRec && t._lastRec.url) inn.appendChild(el('div', { class: 'mine', 'data-act': 'kept-rec' }, el('p', { class: 'steplbl' }, L.yours), U.player(t._lastRec.url, { sec: t._lastRec.sec, act: 'my-rec' })));
       var lastEn = t._lastEn || (this._mineEn || {})[t.task_id];   // 12/07 hw-14: 저장 뒤 서버 값으로 다시 그려도 방금 쓴 영어 답이 남음 (옛: 'Saved ✓' 와 함께 사라짐)
       if (t._lastImg || t._lastTyped || lastEn) inn.appendChild(el('div', { class: 'mine', 'data-act': 'my-answer' }, el('p', { class: 'steplbl' }, L.yours),   // T108e 이 기기에서 방금 쓴 손글씨·사진·타자 (T146u M4b 영어 타자 답도)
         t._lastImg ? el('img', { class: 'thumb', src: t._lastImg, alt: L.yours }) : t._lastTyped ? el('div', { class: 'prompt2', lang: 'ko' }, t._lastTyped) : el('div', { class: 'prompt2 en', lang: 'en' }, lastEn)));
@@ -522,7 +541,10 @@
       var pvIn = false;   // T146zb 미리 보기도 고르기는 고른 것·정답 (stepResult 안에 미리 보기 줄이 같이 있음)
       t.steps.forEach(function (s) { if (!s.sub) return; if (s.sub.grade_status === 'preview') { pv = true; if (s.kind === 'hand') { var rh = self.stepResult(t, s); if (rh && rh.getAttribute && rh.getAttribute('data-act') === 'local-check') inn.appendChild(rh); } if (s.kind === 'choice') { var rp = self.stepResult(t, s); if (rp && rp.querySelector && rp.querySelector('[data-act="local-result"]')) { inn.appendChild(rp); pvIn = true; } } return; } var rs = self.stepResult(t, s); if (!rs) return; if (rs.getAttribute && rs.getAttribute('data-act') === 'sending-note') { if (sbarOn || inn.querySelector('[data-act="sending-note"]')) return; }   /* 12/07 hw-14 위 띠가 이미 'Sending…' */ inn.appendChild(rs); });   // T146zq 'Saved ✓' 은 한 번만
       if (pv && !pvIn) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'preview-note' }, L.previewNote));   // T119 미리 보기: 한 줄만
-      if (t.steps.some(function (s) { return H.isWaiting(s.sub); })) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'waiting' }, L.sent));
+      var failedSend = t.steps.some(function (s) { return s.sub && s.sub.local_error; });
+      var sendingNow = t.steps.some(function (s) { return s.sub && s.sub.grade_status === 'sending'; });
+      if (!failedSend && t.steps.some(function (s) { return H.isWaiting(s.sub); })) inn.appendChild(el('p', { class: 'sent-note', 'data-act': 'waiting' }, L.sent));
+      else if (!failedSend && sendingNow) inn.appendChild(el('p', { class: 'sent-note', 'data-act': 'sending-note' }, U.tx('Sending…', '보내는 중…')));
       var mb = this.modelBox(t); if (mb && mb.childNodes.length) { var lab = mb.querySelector('.tiny'); inn.appendChild(mb); }   // T109e 이름표는 modelBox 가 설정 언어로 (모범 답 / 답 예시)
       if (t.type === 'mission') { var rep = null; t.steps.forEach(function (s) { if (s.sub && s.sub.auto && s.sub.auto.mission_report) rep = s.sub.auto.mission_report; }); if (rep) inn.appendChild(H.missionReport(rep)); }
     }

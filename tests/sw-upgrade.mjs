@@ -306,15 +306,15 @@ try {
     });
   });
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
-  let v106 = await waitForCache('kwd-shell-v106.', 25000);
-  if (!v106 || !(v106.caches || []).some((k) => k.indexOf('kwd-shell-v106.') === 0)) {
+  let v102 = await waitForCache('kwd-shell-v106.', 25000);
+  if (!v102 || !(v102.caches || []).some((k) => k.indexOf('kwd-shell-v106.') === 0)) {
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
-    v106 = await waitForCache('kwd-shell-v106.', 25000);
+    v102 = await waitForCache('kwd-shell-v106.', 25000);
   }
-  const names = (v106 && v106.caches) || [];
-  const v106Names = names.filter((k) => k.indexOf('kwd-shell-v106.') === 0);
+  const names = (v102 && v102.caches) || [];
+  const v102Names = names.filter((k) => k.indexOf('kwd-shell-v106.') === 0);
   const v100Left = names.filter((k) => k.indexOf('kwd-shell-v100') === 0);
-  report('2 v106 activates', !!(v106 && v106.controlled && v106Names.length && !v106.installing), JSON.stringify({ controlled: v106 && v106.controlled, v106: v106Names, waiting: v106 && v106.waiting }));
+  report('2 v106 activates', !!(v102 && v102.controlled && v102Names.length && !v102.installing), JSON.stringify({ controlled: v102 && v102.controlled, v106: v102Names, waiting: v102 && v102.waiting }));
   report('3 v100 caches gone', v100Left.length === 0, JSON.stringify(names));
 
   await page.waitForSelector('[data-act="hero"]', { timeout: 20000 });

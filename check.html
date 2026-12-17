@@ -1,177 +1,316 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="sx">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Check · Korean with Dongjae</title>
 <meta name="theme-color" content="#F6F7FB">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=20261212005057">
+<link rel="stylesheet" href="app.css?v=2026121701">
+<link rel="stylesheet" href="kwd-tokens.css?v=2026121701">
 <style>
-/* T087c 허브 '진단' 칸: 쉬운 단어 훑기(가짜 단어 섞임 안내 → 20장 → 되묻기 4) → 지난 문형 2 → 끝(그날 Quick check 상태). 답은 끝에 한 번 student.check_save */
-.ck { max-width: 480px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 20px 32px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
-.ck-top { display: flex; align-items: center; gap: 12px; min-height: 44px; }
-.ck-top a { font-size: 15px; color: var(--accent); text-decoration: none; padding: 10px 0; }
-.ck-top span { margin-left: auto; font-size: 14px; color: var(--ink-2); }
-.ck-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin: 4px 0 20px; }
-.ck-bar u { display: block; height: 100%; background: var(--accent); text-decoration: none; }
-.ck-lbl { font-size: 14px; font-weight: 600; color: var(--ink-2); margin: 0 0 8px; }
-.ck-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 20px; }
-.ck-word { font-size: 40px; line-height: 1.25; font-weight: 700; text-align: center; margin: 24px 0 28px; word-break: keep-all; }
-.ck-h { font-size: 22px; line-height: 1.3; font-weight: 700; margin: 0 0 12px; }
-.ck-p { font-size: 16px; line-height: 1.5; margin: 0 0 12px; color: var(--ink); }
-.ck-p.sm { font-size: 14px; color: var(--ink-2); }
-.ck-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
-.ck-b { min-height: 56px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); font-size: 16px; font-weight: 600; padding: 8px 12px; cursor: pointer; line-height: 1.25; }
-.ck-b.no { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
-.ck-b.yes { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+/* T087c 허브 '진단' 칸. 보기 순서는 이 기기 세션에서만 섞고, 채점은 보기 값(원래 자리)으로. */
+.ck { max-width: 480px; margin: 0 auto; padding: max(8px, env(safe-area-inset-top)) 20px 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.ck-top { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.ck-top a { font-size: var(--fs-s); color: var(--accent); text-decoration: none; padding: 10px 0; min-height: 44px; display: inline-flex; align-items: center; }
+.ck-steps { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 0 0 8px; }
+.ck-step { min-height: 44px; border-radius: var(--r-s); background: var(--box); color: var(--faint); padding: 6px 8px; }
+.ck-step b { display: block; font-size: var(--fs-xs); font-weight: 600; }
+.ck-step span { display: block; font-size: var(--fs-s); font-variant-numeric: tabular-nums; transition: opacity var(--dur-state) var(--ease-out); }
+.ck-step.now { background: var(--accent-soft); color: var(--accent); }
+.ck-step.done { color: var(--ink); }
+.ck-bar { height: 6px; border-radius: 3px; background: var(--box); overflow: hidden; margin: 0 0 12px; }
+.ck-bar u { display: block; height: 100%; background: var(--accent); text-decoration: none; transition: width var(--dur-state) var(--ease-out); }
+.ck-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.ck-lbl { font-size: var(--fs-s); font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+.ck-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); padding: 20px; }
+.ck-focus { flex: 1; display: flex; flex-direction: column; }
+.ck-wordbox { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 120px; }
+.ck-word { font-size: var(--fs-word); line-height: var(--lh-tight); font-weight: 700; text-align: center; margin: 0; word-break: keep-all; }
+.ck-word.ck-in { animation: ckfade var(--dur-swap) var(--ease-out); }
+@keyframes ckfade { from { opacity: 0; } to { opacity: 1; } }
+.ck-h { font-size: var(--fs-l); line-height: var(--lh-tight); font-weight: 700; margin: 0 0 12px; letter-spacing: -0.025em; }
+.ck-p { font-size: var(--fs-m); line-height: var(--lh); margin: 0 0 12px; color: var(--text); }
+.ck-p.sm { font-size: var(--fs-s); color: var(--muted); }
+.ck-mean { font-size: var(--fs-m); line-height: var(--lh); margin: 0 0 12px; color: var(--muted); }
+.ck-ctx { margin: 0 0 8px; }
+.ck-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ck-b { min-height: var(--tap); min-width: 8.5rem; border-radius: var(--r); border: 0; background: var(--surface); color: var(--text); font-size: var(--fs-m); font-weight: 600; padding: 8px 12px; cursor: pointer; line-height: 1.25; transition: transform var(--dur-tap) var(--ease-out); }
+.ck-b.no { background: var(--bad-bg); color: var(--bad); }
+.ck-b.yes { background: var(--accent); color: var(--on-accent); }
 .ck-b.wide { grid-column: 1 / -1; }
-.ck-b:active { transform: scale(.98); }
-.ck-opts { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
-.ck-opt { text-align: left; min-height: 52px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); font-size: 16px; line-height: 1.35; padding: 12px 16px; cursor: pointer; }
-.ck-opt.dk { color: var(--ink-2); font-size: 15px; }
-.ck-opt.right { border: 2px solid var(--ok); background: var(--ok-soft); }
-.ck-opt.wrong { border: 2px solid var(--bad); background: var(--bad-soft); }
-.ck-stem { font-size: 22px; line-height: 1.4; font-weight: 600; margin: 4px 0 8px; word-break: keep-all; }
-.ck-help { font-size: 14px; color: var(--ink-2); margin: 0 0 16px; }
-.ck-note { background: var(--surface-2); border-radius: 12px; padding: 14px 16px; margin: 14px 0 4px; font-size: 15px; line-height: 1.5; }
-.ck-note b { display: block; font-size: 14px; color: var(--ink-2); margin-bottom: 4px; }
-.ck-row { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); font-size: 16px; }
-.ck-row:first-child { border-top: 0; }
-.ck-row i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--line-2); }
-.ck-row i.ok { background: var(--ok); }
-.ck-row a { margin-left: auto; color: var(--accent); font-size: 15px; text-decoration: none; padding: 8px 0; }
-.ck-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; }
-.ck-state h2 { margin: 0; font-size: 20px; }
-.ck-state p { margin: 0; color: var(--ink-2); font-size: 15px; }
-.ck-save { font-size: 14px; margin: 12px 0 0; color: var(--ink-2); }
-.ck-save.ok { color: var(--ok); } .ck-save.bad { color: var(--bad); }
-.ck-foot { margin-top: 20px; }
+.ck-b:active:not(:disabled) { transform: scale(0.98); }
+.ck-b:disabled { opacity: .45; cursor: not-allowed; }
+.ck-opts { display: flex; flex-direction: column; gap: 10px; }
+.ck-opt { text-align: left; min-height: 52px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface); color: var(--text); font-size: var(--fs-m); line-height: 1.35; padding: 12px 16px; cursor: pointer; transition: transform var(--dur-tap) var(--ease-out), background-color var(--dur-state) var(--ease-out), border-color var(--dur-state) var(--ease-out); }
+.ck-opt:active:not(:disabled) { transform: scale(0.98); }
+.ck-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.ck-opt.dk { color: var(--muted); }
+.ck-opt.right { border: 2px solid var(--ok); background: var(--ok-bg); }
+.ck-opt.wrong { border: 2px solid var(--bad); background: var(--bad-bg); }
+.ck-opt[data-mark="ok"]::after { content: " ✓"; color: var(--ok); font-weight: 700; }
+.ck-opt[data-mark="bad"]::after { content: " ×"; color: var(--bad); font-weight: 700; }
+.ck-stem { font-size: var(--fs-l); line-height: 1.4; font-weight: 600; margin: 4px 0 8px; word-break: keep-all; }
+.ck-help { font-size: var(--fs-s); color: var(--muted); margin: 0 0 12px; }
+.ck-note-slot { min-height: 72px; }
+.ck-note { background: var(--box); border-radius: var(--r); padding: 14px 16px; margin: 0; font-size: var(--fs-s); line-height: var(--lh); }
+.ck-note b { display: block; font-size: var(--fs-s); color: var(--muted); margin-bottom: 4px; }
+.ck-open { min-width: 5.5rem; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+.ck-counts { font-size: var(--fs-m); font-weight: 600; margin: 0 0 8px; }
+.ck-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 24px 0 32px; }
+.ck-state h2 { margin: 0; font-size: var(--fs-l); }
+.ck-state p { margin: 0; color: var(--muted); font-size: var(--fs-m); }
+.ck-plane { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.ck-plane svg { width: 28px; height: 28px; }
+.ck-save { font-size: var(--fs-s); margin: 8px 0 0; color: var(--muted); }
+.ck-save.bad { color: var(--bad); }
+.ck-dock { position: sticky; bottom: 0; margin-top: auto; background: var(--paper); padding: 12px 0 calc(16px + env(safe-area-inset-bottom)); min-height: calc(56px + 28px + env(safe-area-inset-bottom)); }
+.ck-foot { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .ck-word.ck-in, .ck-bar u, .ck-step span, .ck-opt, .ck-b { animation: none; transition: none; }
+  .ck-b:active, .ck-opt:active { transform: none; }
+}
 </style>
 </head>
 <body>
 <div id="app" class="ck" aria-live="polite"></div>
-<script src="config.js?v=20261212005057"></script>
-<script src="ui.js?v=20261218041500"></script>
+<script src="config.js?v=2026121701"></script>
+<script src="ui.js?v=20261218060000"></script>
 <script>
 (function () {
   'use strict';
   var U = window.UI, app = document.getElementById('app'), T = U.tx;
   var SK = 'hw_student_key', KEEP = 60 * 864e5;
+  var PLANE = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
   function qs(n) { var m = new RegExp('[?&]' + n + '=([^&#]*)').exec(location.search); return m ? decodeURIComponent(m[1]) : null; }
   function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function put(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 사생활 모드 */ } }
   function el() { return U.el.apply(U, arguments); }
+  function dur(ms) { try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return 0; } catch (e) { /* 없음 */ } return ms; }
+  function hap() { try { if (localStorage.getItem('hw_haptic') === '0') return; if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* 없음 */ } }
+  /* 보기 순서는 Fisher–Yates. 정답 자리는 세션 안에서 한 칸에 몰리지 않게 나눔. 채점은 원래 자리. */
+  function fy(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function orderFor(n, answer, target) {
+    var ans = (typeof answer === 'number' && answer >= 0 && answer < n) ? answer : 0, rest = [], p, k = 0;
+    for (var i = 0; i < n; i++) if (i !== ans) rest.push(i);
+    fy(rest);
+    var slot = ((target % n) + n) % n, order = new Array(n);
+    for (p = 0; p < n; p++) order[p] = p === slot ? ans : rest[k++];
+    return order;
+  }
+  function leastSlot(used, n) {
+    var pref = [], s, best = 0, bestN = 1e9;
+    for (var i = 0; i < n; i++) pref.push(i);
+    fy(pref);
+    for (s = 0; s < pref.length; s++) { var c = used[pref[s]] || 0; if (c < bestN) { bestN = c; best = pref[s]; } }
+    used[best] = (used[best] || 0) + 1;
+    return best;
+  }
+  function posOf(order, answer) { var i = order ? order.indexOf(answer) : -1; return i; }
   var k = qs('k'), saved = get(SK);
   if (!k && !U.PREVIEW && saved && saved.k && Date.now() - (saved.at || 0) < KEEP) k = saved.k;
   function hub() { return 'me.html?k=' + encodeURIComponent(k || '') + (U.PREVIEW ? '#preview' : ''); }
   function hw() { return 'student.html?k=' + encodeURIComponent(k || '') + (U.PREVIEW ? '#preview' : ''); }
-  function state(title, text, btn) { app.innerHTML = ''; app.appendChild(el('div', { class: 'ck-state', role: 'status' }, el('h2', {}, title), text ? el('p', {}, text) : null, btn || null)); }
-  U.keepKey && U.keepKey(k);   // T131b iOS 바로가기 키
-  if (!k) { state(T('Link needed', '링크가 필요해요'), T('Please open the link Dongjae sent you.', '선생님이 보낸 링크를 열어 주세요.')); return; }
+  function state(title, text, btn, ko) {
+    app.innerHTML = '';
+    app.appendChild(el('div', { class: 'ck-state', role: 'status' },
+      el('div', { class: 'ck-plane', 'aria-hidden': 'true' }),
+      el('h2', {}, title), text ? el('p', {}, text) : null, ko ? el('p', { lang: 'ko' }, ko) : null, btn || null));
+    var ic = app.querySelector('.ck-plane'); if (ic) ic.innerHTML = PLANE;
+  }
+  U.keepKey && U.keepKey(k);
+  if (!k) { state(T('Hi! Open your homework link', '안녕하세요! 숙제 링크로 열어 주세요'), T('Please open the link Dongjae sent you.', '동재 선생님이 보낸 내 링크로 열어 주세요.'), null, '동재 선생님이 보낸 내 링크로 열어 주세요'); return; }
 
-  var D = null, S = null, t0 = Date.now(), PK;   // D = 서버 {date, items, quick, done} · S = 이 기기 진행(새로 고침해도 이어서)
+  var D = null, S = null, t0 = Date.now(), PK;
   function save() { if (!U.PREVIEW) put(PK, S); }
-  function top(n, of) {
-    var w = el('div', {}, el('div', { class: 'ck-top' }, el('a', { href: hub(), 'data-act': 'ck-back' }, T('‹ Back', '‹ 뒤로')), of ? el('span', { 'data-act': 'ck-count' }, n + ' / ' + of) : null));
-    if (of) w.appendChild(el('div', { class: 'ck-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(of), 'aria-valuenow': String(n) }, el('u', { style: { width: Math.max(4, Math.round(100 * n / of)) + '%' } })));
-    return w;
+  function backLink() { return el('a', { href: hub(), 'data-act': 'ck-back' }, T('‹ Back', '‹ 뒤로')); }
+  function stageBar(cur) {
+    var sw = (D && D.items && D.items.sweep) || {};
+    var nW = (sw.cards || []).length, nM = (S && S.reIdx && S.reIdx.length) ? S.reIdx.length : (sw.n_re || 4), nG = (D && D.items && D.items.grammar || []).length || 2;
+    var prog = { sweep: { n: Math.min((S && S.i) || 0, nW), of: nW }, re: { n: (S && S.reAt) || 0, of: nM }, gram: { n: (S && S.g) || 0, of: nG } };
+    var order = ['sweep', 're', 'gram'], names = { sweep: ['Vocabulary', '단어'], re: ['Meaning', '뜻'], gram: ['Grammar', '문법'] };
+    var row = el('div', { class: 'ck-steps', 'data-act': 'ck-steps' });
+    order.forEach(function (id) {
+      var st = id === cur ? 'now' : (order.indexOf(id) < order.indexOf(cur) ? 'done' : '');
+      var p = prog[id];
+      var shown = cur ? p.n : (S && S.step === 'end' ? p.of : 0);
+      row.appendChild(el('div', { class: 'ck-step ' + st, 'data-stage': id }, el('b', {}, T(names[id][0], names[id][1])), el('span', {}, shown + '/' + p.of)));
+    });
+    var curP = prog[cur] || { n: 0, of: 1 };
+    var bar = cur ? el('div', { class: 'ck-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(curP.of), 'aria-valuenow': String(curP.n) }, el('u', { style: { width: Math.max(4, Math.round(100 * curP.n / Math.max(1, curP.of))) + '%' } })) : null;
+    return el('div', {}, el('div', { class: 'ck-top' }, backLink()), row, bar);
   }
   function show() { app.innerHTML = ''; for (var i = 0; i < arguments.length; i++) if (arguments[i]) app.appendChild(arguments[i]); window.scrollTo(0, 0); }
+  function slotUse() {
+    var used = {}, sw = D.items.sweep || {};
+    (S.reIdx || []).forEach(function (w) {
+      var o = S.reOrd && S.reOrd[w], q = sw.re && sw.re[w];
+      if (!o || !q) return; var p = posOf(o, q.a); if (p >= 0) used[p] = (used[p] || 0) + 1;
+    });
+    (D.items.grammar || []).forEach(function (g, i) {
+      var o = S.gOrd && S.gOrd[i]; if (!o) return; var p = posOf(o, g.answer); if (p >= 0) used[p] = (used[p] || 0) + 1;
+    });
+    return used;
+  }
+  function ensureReOrd() {
+    S.reOrd = S.reOrd || {};
+    var sw = D.items.sweep || {}, words = (S.reIdx || []).filter(function (w) { return sw.re && sw.re[w] && !S.reOrd[w]; });
+    if (!words.length) return false;
+    var used = slotUse();
+    words.forEach(function (w) {
+      var q = sw.re[w], n = (q.c || []).length;
+      S.reOrd[w] = orderFor(n, q.a, leastSlot(used, n || 1));
+    });
+    return true;
+  }
+  function ensureGOrd() {
+    var gs = D.items.grammar || [];
+    S.gOrd = S.gOrd || [];
+    var missing = false, i;
+    for (i = 0; i < gs.length; i++) if (!S.gOrd[i]) missing = true;
+    if (!missing) return false;
+    var used = slotUse();
+    for (i = 0; i < gs.length; i++) {
+      if (S.gOrd[i]) continue;
+      var n = (gs[i].choices || []).length;
+      S.gOrd[i] = orderFor(n, gs[i].answer, leastSlot(used, n || 1));
+    }
+    return true;
+  }
+  function gramEn(g) {
+    var keys = ['stem_en', 'en', 'gloss', 'meaning', 'sentence_en'], i;
+    for (i = 0; i < keys.length; i++) if (g[keys[i]]) return String(g[keys[i]]);
+    return '';
+  }
 
   function load() {
     state(T('Loading…', '불러오는 중…'), '');
-    var slow = U.slowWatch(app, load, '.ck-state');   // T117
+    var slow = U.slowWatch(app, load, '.ck-state');
     U.call('student.check', { key: k }).then(function (d) {
       slow(); D = d; PK = 'hw_ck_' + String(k).slice(0, 60) + '_' + d.date;
-      if (!d.items) { state(T('No check today', '오늘은 확인할 게 없어요'), T('Come back tomorrow.', '내일 다시 와 주세요.'), el('a', { class: 'ck-b', href: hub(), style: { display: 'inline-flex', alignItems: 'center' } }, T('Back', '뒤로'))); return; }
-      if (d.done) { S = { step: 'end', saved: 'ok' }; return end(); }
+      if (!d.items) { state(T('No check today', '오늘은 확인할 게 없어요'), T('Come back tomorrow.', '내일 다시 와 주세요.'), el('a', { class: 'ck-b yes', href: hub(), style: { display: 'inline-flex', alignItems: 'center', textDecoration: 'none' } }, T('Back', '뒤로'))); return; }
+      if (d.done) { S = get(PK) || { step: 'end', saved: 'ok' }; S.step = 'end'; if (!S.saved) S.saved = 'ok'; return end(); }
       S = (U.PREVIEW ? null : get(PK)) || { step: 'intro', i: 0, cards: [], fakeYes: 0, re: [], reIdx: [], g: 0, gram: [] };
+      if (!S.reOrd) S.reOrd = {};
+      if (!S.gOrd) S.gOrd = [];
       route();
     }, function (e) {
       slow();
       if (e && e.server && /unknown key/.test(e.message)) { state(T('Link not found', '링크를 찾을 수 없어요'), T('Please open the newest link Dongjae sent you.', '선생님이 보낸 새 링크를 열어 주세요.')); return; }
-      state(T('Can’t connect', '연결할 수 없어요'), T('Check your internet and try again.', '인터넷을 확인하고 다시 해 주세요.'), el('button', { class: 'ck-b', type: 'button', 'data-act': 'ck-retry', onclick: load }, T('Try again', '다시 하기')));
+      state(T('Can’t connect', '연결할 수 없어요'), T('Check your internet and try again.', '인터넷을 확인하고 다시 해 주세요.'), el('button', { class: 'ck-b yes', type: 'button', 'data-act': 'ck-retry', onclick: load }, T('Try again', '다시 하기')));
     });
   }
   function route() {
     var sw = D.items.sweep || {};
     if (S.step === 'intro') return intro();
     if (S.step === 'sweep') return S.i < (sw.cards || []).length ? card() : toRe();
-    if (S.step === 're') return S.reAt < S.reIdx.length ? recheck() : toGram();
+    if (S.step === 're') return S.reAt < (S.reIdx || []).length ? recheck() : toGram();
     if (S.step === 'gram') return S.g < (D.items.grammar || []).length ? gram() : finish();
     end();
-    if (S.result && S.saved !== 'ok' && S.saved !== 'gone') send();   // 다시 열었는데 저장이 안 됐던 답 → 다시 보냄
+    if (S.result && S.saved !== 'ok' && S.saved !== 'gone') send();
   }
   function intro() {
-    var n = D.items.notice || {}, sw = D.items.sweep || {};
-    show(top(), el('p', { class: 'ck-lbl' }, T('Check · about ' + (D.items.min || 2) + ' min', '확인 · 약 ' + (D.items.min || 2) + '분')),
+    var n = D.items.notice || {}, sw = D.items.sweep || {}, nW = (sw.cards || []).length, nM = sw.n_re || 4, nG = (D.items.grammar || []).length || 2;
+    show(stageBar(null), el('p', { class: 'ck-lbl' }, T('Check · about ' + (D.items.min || 2) + ' min', '확인 · 약 ' + (D.items.min || 2) + '분')),
       el('div', { class: 'ck-card', 'data-act': 'ck-notice' },
         el('h2', { class: 'ck-h' }, T('Do you know these words?', '이 단어를 알아요?')),
         el('p', { class: 'ck-p' }, T(n.en, n.ko)),
-        el('p', { class: 'ck-p sm' }, T((sw.cards || []).length + ' words, then 2 grammar questions. Not part of your score.', '단어 ' + (sw.cards || []).length + '개, 문법 2문제. 점수에 들어가지 않아요.')),
+        el('p', { class: 'ck-p sm' }, T(nW + ' words, up to ' + nM + ' meaning questions, then ' + nG + ' grammar questions. Not part of your score.', '단어 ' + nW + '개, 뜻 문제 최대 ' + nM + '개, 문법 ' + nG + '문제. 점수에 들어가지 않아요.')),
         el('div', { class: 'ck-btns' }, el('button', { class: 'ck-b yes wide', type: 'button', 'data-act': 'ck-start', onclick: function () { S.step = 'sweep'; t0 = Date.now(); save(); route(); } }, T('Start', '시작')))));
   }
   function card() {
-    var sw = D.items.sweep, c = sw.cards[S.i], n = D.items.notice || {};
+    var sw = D.items.sweep, c = sw.cards[S.i], n = D.items.notice || {}, locked = false;
     function pick(a) {
+      if (locked) return; locked = true;
       S.cards.push({ w: c.w, a: a });
       if (c.fake && a === 'know') S.fakeYes++;
       var nf = sw.cards.filter(function (x) { return x.fake; }).length || 1;
       S.i++;
-      if (S.fakeYes / nf > (sw.f_stop || 0.4)) { S.stopped = true; S.i = sw.cards.length; }   // 가짜를 너무 많이 '알아요' → 훑기 멈춤
+      if (S.fakeYes / nf > (sw.f_stop || 0.4)) { S.stopped = true; S.i = sw.cards.length; }
       save(); route();
     }
-    show(top(S.i + 1, sw.cards.length), el('p', { class: 'ck-lbl' }, T('Words', '단어')),
-      el('div', { class: 'ck-card', 'data-act': 'ck-card' }, el('div', { class: 'ck-word', lang: 'ko' }, c.ko),
-        el('div', { class: 'ck-btns' },
-          el('button', { class: 'ck-b no', type: 'button', 'data-act': 'ck-no', onclick: function () { pick('no'); } }, T(n.button_en || 'Not a word / Don’t know', n.button_ko || '없는 말 / 몰라요')),
-          el('button', { class: 'ck-b yes', type: 'button', 'data-act': 'ck-know', onclick: function () { pick('know'); } }, T('I know it', '알아요')))));
+    show(stageBar('sweep'),
+      el('div', { class: 'ck-body' }, el('p', { class: 'ck-lbl' }, T('Words', '단어')),
+        el('div', { class: 'ck-card ck-focus', 'data-act': 'ck-card' }, el('div', { class: 'ck-wordbox' }, el('div', { class: 'ck-word' + (S.i ? ' ck-in' : ''), lang: 'ko' }, c.ko)))),
+      el('div', { class: 'ck-dock' }, el('div', { class: 'ck-btns' },
+        el('button', { class: 'ck-b no', type: 'button', 'data-act': 'ck-no', onclick: function () { pick('no'); } }, T(n.button_en || 'Not a word / Don’t know', n.button_ko || '없는 말 / 몰라요')),
+        el('button', { class: 'ck-b yes', type: 'button', 'data-act': 'ck-know', onclick: function () { pick('know'); } }, T('I know it', '알아요')))));
   }
   function toRe() {
     var sw = D.items.sweep, re = sw.re || {}, kn = S.cards.filter(function (x) { return x.a === 'know' && re[x.w]; }).map(function (x) { return x.w; });
-    for (var i = kn.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = kn[i]; kn[i] = kn[j]; kn[j] = t; }
-    S.reIdx = S.stopped ? [] : kn.slice(0, sw.n_re || 4); S.reAt = 0; S.step = 're'; save(); route();
+    if (!S.reIdx || !S.reIdx.length) {
+      for (var i = kn.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = kn[i]; kn[i] = kn[j]; kn[j] = t; }
+      S.reIdx = S.stopped ? [] : kn.slice(0, sw.n_re || 4);
+    }
+    S.reAt = S.reAt || 0; S.step = 're'; ensureReOrd(); save(); route();
   }
   function recheck() {
+    if (ensureReOrd()) save();
     var sw = D.items.sweep, w = S.reIdx[S.reAt], q = sw.re[w], ko = (sw.cards.filter(function (c) { return c.w === w; })[0] || {}).ko, done = false;
+    var order = (S.reOrd && S.reOrd[w]) || (q.c || []).map(function (_, i) { return i; });
     var opts = el('div', { class: 'ck-opts' });
-    q.c.forEach(function (o, i) {
-      var b = el('button', { class: 'ck-opt', type: 'button', lang: 'en', 'data-act': 'ck-re-opt', onclick: function () {
+    order.forEach(function (orig) {
+      var b = el('button', { class: 'ck-opt', type: 'button', lang: 'en', 'data-act': 'ck-re-opt', 'data-orig': String(orig), onclick: function () {
         if (done) return; done = true;
-        S.re.push({ w: w, ok: i === q.a }); S.reAt++; save();
-        b.className += i === q.a ? ' right' : ' wrong';
-        setTimeout(route, 450);
-      } }, o);
+        var ok = orig === q.a;
+        S.re.push({ w: w, ok: ok }); S.reAt++; save();
+        b.classList.add('on');
+        b.className += ok ? ' right' : ' wrong';
+        b.setAttribute('data-mark', ok ? 'ok' : 'bad');
+        setTimeout(route, dur(450));
+      } }, q.c[orig]);
       opts.appendChild(b);
     });
-    show(top(S.reAt + 1, S.reIdx.length), el('p', { class: 'ck-lbl' }, T('Quick question', '하나만 더')),
-      el('div', { class: 'ck-card', 'data-act': 'ck-recheck' }, el('p', { class: 'ck-p' }, T('What does this word mean?', '이 단어 뜻이 뭐예요?')),
-        el('div', { class: 'ck-word', lang: 'ko', style: { margin: '8px 0 20px' } }, ko), opts));
+    show(stageBar('re'),
+      el('div', { class: 'ck-body' }, el('p', { class: 'ck-lbl' }, T('Quick question', '하나만 더')),
+        el('div', { class: 'ck-card ck-focus', 'data-act': 'ck-recheck' },
+          el('p', { class: 'ck-p' }, T('What does this word mean?', '이 단어 뜻이 뭐예요?')),
+          el('div', { class: 'ck-wordbox' }, el('div', { class: 'ck-word' + (S.reAt ? ' ck-in' : ''), lang: 'ko' }, ko)))),
+      el('div', { class: 'ck-dock' }, opts));
   }
-  function toGram() { S.step = 'gram'; S.g = S.g || 0; save(); route(); }
+  function toGram() { S.step = 'gram'; S.g = S.g || 0; ensureGOrd(); save(); route(); }
   function gram() {
-    var g = D.items.grammar[S.g], picked = null;
+    if (ensureGOrd()) save();
+    var g = D.items.grammar[S.g], picked = null, order = (S.gOrd && S.gOrd[S.g]) || (g.choices || []).map(function (_, i) { return i; });
     var help = Object.keys(g.word_help || {}).map(function (x) { return x + ' = ' + g.word_help[x]; }).join(' · ');
-    var opts = el('div', { class: 'ck-opts' }), after = el('div', {});
+    var en = gramEn(g);
+    var opts = el('div', { class: 'ck-opts' }), slot = el('div', { class: 'ck-note-slot', 'data-act': 'ck-note-slot' }), dock = el('div', { class: 'ck-dock' });
     function answer(i) {
       if (picked !== null) return; picked = i;
       var a = i === g.answer ? 'correct' : i < 0 ? 'unknown' : 'wrong';
       S.gram.push({ id: g.id, unit: g.unit, a: a }); save();
-      Array.prototype.forEach.call(opts.children, function (b, j) { if (j === g.answer) b.className += ' right'; else if (j === i) b.className += ' wrong'; });
-      if (a !== 'correct' && (g.card_en || g.example_ko)) after.appendChild(el('div', { class: 'ck-note', 'data-act': 'ck-pattern' }, el('b', { lang: 'ko' }, g.pattern || ''),
+      Array.prototype.forEach.call(opts.children, function (b) {
+        var orig = Number(b.getAttribute('data-orig'));
+        b.disabled = true;
+        if (orig === i) b.classList.add('on');
+        if (orig === g.answer) { b.className += ' right'; b.setAttribute('data-mark', 'ok'); }
+        else if (orig === i) { b.className += ' wrong'; b.setAttribute('data-mark', 'bad'); }
+      });
+      if (a !== 'correct' && (g.card_en || g.example_ko)) slot.appendChild(el('div', { class: 'ck-note', 'data-act': 'ck-pattern' }, el('b', { lang: 'ko' }, g.pattern || ''),
         g.card_en ? el('div', {}, g.card_en) : null, g.example_ko ? el('div', { lang: 'ko', style: { marginTop: '6px' } }, g.example_ko) : null, g.example_en ? el('div', { class: 'ck-p sm', style: { margin: '2px 0 0' } }, g.example_en) : null));
-      after.appendChild(el('div', { class: 'ck-btns' }, el('button', { class: 'ck-b yes wide', type: 'button', 'data-act': 'ck-next', onclick: function () { S.g++; save(); route(); } }, T('Next', '다음'))));
-      if (a === 'correct') setTimeout(function () { if (S.gram.length === S.g + 1) { S.g++; save(); route(); } }, 700);
+      slot.appendChild(el('p', { class: 'ck-p sm', 'data-act': 'ck-next-hint' }, T('Tap Next to continue.', '다음으로 가려면 다음을 누르세요.')));
+      dock.appendChild(el('div', { class: 'ck-btns' }, el('button', { class: 'ck-b yes wide', type: 'button', 'data-act': 'ck-next', onclick: function () { S.g++; save(); route(); } }, T('Next', '다음'))));
     }
-    g.choices.forEach(function (o, i) { opts.appendChild(el('button', { class: 'ck-opt', type: 'button', 'data-act': 'ck-g-opt', lang: /[가-힣]/.test(o) ? 'ko' : 'en', onclick: function () { answer(i); } }, o)); });
-    opts.appendChild(el('button', { class: 'ck-opt dk', type: 'button', 'data-act': 'ck-g-dk', onclick: function () { answer(-1); } }, T('I don’t know', '모르겠어요')));
-    show(top(S.g + 1, D.items.grammar.length), el('p', { class: 'ck-lbl' }, T('Grammar', '문법')),
-      el('div', { class: 'ck-card', 'data-act': 'ck-grammar' }, el('p', { class: 'ck-p sm' }, g.prompt_en || T('Choose one.', '하나 고르세요.')),
-        el('div', { class: 'ck-stem', lang: 'ko' }, g.stem_ko), help ? el('p', { class: 'ck-help', lang: 'ko' }, help) : null, opts, after));
+    order.forEach(function (orig) {
+      opts.appendChild(el('button', { class: 'ck-opt', type: 'button', 'data-act': 'ck-g-opt', 'data-orig': String(orig), lang: /[가-힣]/.test(g.choices[orig]) ? 'ko' : 'en', onclick: function () { answer(orig); } }, g.choices[orig]));
+    });
+    opts.appendChild(el('button', { class: 'ck-opt dk', type: 'button', 'data-act': 'ck-g-dk', 'data-orig': '-1', onclick: function () { answer(-1); } }, T('I don’t know', '모르겠어요')));
+    show(stageBar('gram'),
+      el('div', { class: 'ck-body' }, el('p', { class: 'ck-lbl' }, T('Grammar', '문법')),
+        el('div', { class: 'ck-card', 'data-act': 'ck-grammar' },
+          el('div', { class: 'ck-ctx', 'data-act': 'ck-g-ctx' },
+            el('p', { class: 'ck-p' }, g.prompt_en || T('Choose the particle that fits this sentence.', '이 문장에 맞는 조사를 고르세요.')),
+            en ? el('p', { class: 'ck-mean', lang: 'en', 'data-act': 'ck-g-en' }, en) : null),
+          el('div', { class: 'ck-stem', lang: 'ko' }, g.stem_ko),
+          help ? el('p', { class: 'ck-help', lang: 'ko' }, help) : null, opts, slot)),
+      dock);
   }
   function finish() {
-    S.step = 'end'; S.result = { sweep: { level: (D.items.sweep || {}).level, cards: S.cards, re: S.re, stopped: !!S.stopped }, grammar: S.gram, sec: Math.round((Date.now() - t0) / 1000) };
+    S.step = 'end';
+    S.result = { sweep: { level: (D.items.sweep || {}).level, cards: S.cards, re: S.re, stopped: !!S.stopped }, grammar: S.gram, sec: Math.round((Date.now() - t0) / 1000) };
     S.saved = 'sending'; save(); end(); send();
   }
   function send() {
@@ -180,19 +319,23 @@
       function (e) { S.saved = e && e.server && /no check/.test(e.message) ? 'gone' : 'bad'; save(); end(); });
   }
   function end() {
-    var q = D.quick, msg = { ok: T('Saved ✓', '저장됐어요 ✓'), sending: T('Saving…', '저장하는 중…'), bad: T('Not saved yet.', '아직 저장 안 됐어요.'), gone: T('This check has changed. Please open it again tomorrow.', '확인이 바뀌었어요. 내일 다시 열어 주세요.'), preview: T('Preview — not saved.', '미리 보기 — 저장 안 함') }[S.saved] || '';
-    var rows = el('div', { class: 'ck-card', style: { padding: '4px 20px' } },
-      el('div', { class: 'ck-row', 'data-act': 'ck-row-check' }, el('i', { class: 'ok' }), T('Words and grammar', '단어·문법')),
-      q ? el('div', { class: 'ck-row', 'data-act': 'ck-row-quick' }, el('i', { class: q.status === 'done' || q.status === 'sent' ? 'ok' : '' }),
-        T('Quick check', '빠른 확인') + ' · ' + (q.status === 'done' || q.status === 'sent' ? T('done', '끝') : T('in today’s homework', '오늘 숙제 안에')),
-        q.status === 'done' || q.status === 'sent' ? null : el('a', { href: hw(), 'data-act': 'ck-to-hw' }, T('Open', '열기'))) : null);
-    show(top(), el('p', { class: 'ck-lbl' }, T('Check', '확인')),
-      el('div', { class: 'ck-card', 'data-act': 'ck-end' }, el('h2', { class: 'ck-h' }, T('Thanks! All done.', '고마워요! 다 했어요.')),
-        el('p', { class: 'ck-p' }, T('Dongjae will use this to pick words for you. Unknown words will come back in your word cards.', '선생님이 이걸 보고 단어를 골라요. 모르는 단어는 단어 카드로 다시 나와요.')),
-        el('p', { class: 'ck-save ' + (S.saved === 'ok' ? 'ok' : S.saved === 'bad' || S.saved === 'gone' ? 'bad' : ''), 'data-act': 'ck-save' }, msg),
-        S.saved === 'bad' ? el('div', { class: 'ck-btns' }, el('button', { class: 'ck-b wide', type: 'button', 'data-act': 'ck-resend', onclick: function () { S.saved = 'sending'; end(); send(); } }, T('Send again', '다시 보내기'))) : null),
-      el('div', { style: { height: '12px' } }), rows,
-      el('div', { class: 'ck-foot ck-btns' }, el('a', { class: 'ck-b yes wide', href: hub(), 'data-act': 'ck-done', style: { display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' } }, T('Back to home', '처음으로'))));
+    var q = D.quick;
+    var msg = { ok: T('Your answers are saved.', '답이 저장됐어요.'), sending: T('Saving…', '저장하는 중…'), bad: T('Not saved yet. Check your internet, then send again.', '아직 저장 안 됐어요. 인터넷을 확인하고 다시 보내 주세요.'), gone: T('This check has changed. Please open it again tomorrow.', '확인이 바뀌었어요. 내일 다시 열어 주세요.'), preview: T('Preview — not saved.', '미리 보기 — 저장 안 함') }[S.saved] || '';
+    var nW = (S.cards || []).length, nM = (S.re || []).length, nG = (S.gram || []).length;
+    if (S.saved === 'ok' && !S._hap) { S._hap = 1; hap(); }
+    var quick = q && q.status !== 'done' && q.status !== 'sent' ? el('a', { class: 'ck-b ck-open', href: hw(), 'data-act': 'ck-to-hw', style: { textDecoration: 'none' } }, T('Open', '열기')) : null;
+    show(stageBar(null),
+      el('div', { class: 'ck-card', 'data-act': 'ck-end' },
+        el('h2', { class: 'ck-h' }, T('Check complete!', '확인을 마쳤어요!')),
+        el('p', { class: 'ck-p' }, T('Dongjae will use your answers to personalize your Korean lessons.', '동재 선생님이 답을 보고 한국어 수업을 맞춰 드려요.')),
+        el('p', { class: 'ck-counts', 'data-act': 'ck-counts' }, T(nW + ' words · ' + nM + ' meaning · ' + nG + ' grammar', '단어 ' + nW + ' · 뜻 ' + nM + ' · 문법 ' + nG)),
+        el('p', { class: 'ck-save' + (S.saved === 'bad' || S.saved === 'gone' ? ' bad' : ''), 'data-act': 'ck-save' }, msg),
+        el('p', { class: 'ck-p sm' }, T('Unfamiliar words will return in your word cards.', '낯선 단어는 단어 카드로 다시 나와요.')),
+        q ? el('p', { class: 'ck-p sm', 'data-act': 'ck-row-quick' }, T('Quick check', '빠른 확인') + ' · ' + (q.status === 'done' || q.status === 'sent' ? T('done', '끝') : T('in today’s homework', '오늘 숙제 안에')), quick) : null,
+        S.saved === 'bad' ? el('div', { class: 'ck-btns', style: { marginTop: '12px' } }, el('button', { class: 'ck-b wide', type: 'button', 'data-act': 'ck-resend', onclick: function () { S.saved = 'sending'; end(); send(); } }, T('Send again', '다시 보내기'))) : null),
+      el('div', { class: 'ck-dock' }, el('div', { class: 'ck-btns' },
+        el('a', { class: 'ck-b wide', href: hub(), 'data-act': 'ck-done', style: { display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' } }, T('Back to home', '처음으로')),
+        el('a', { class: 'ck-b yes wide', href: hw(), 'data-act': 'ck-homework', style: { display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' } }, T('Continue today’s homework', '오늘 숙제 이어 하기')))));
   }
   load();
 })();

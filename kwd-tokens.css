@@ -1,0 +1,40 @@
+/* kwd-tokens.css — 학생 화면 공통 토큰. app.css 뒤에 둔다. 이름(--ink 등)은 그대로, 값만. */
+:root {
+  --font: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  --faint: #666f8c;
+  --s2: #c2491a;
+  --s3: #13805a;
+  --fs-xs: 13px; --fs-s: 15px; --fs-m: 17px; --fs-l: 21px; --fs-xl: 30px; --fs-word: 50px; --fs-display: 76px;
+  --lh: 1.55; --lh-tight: 1.2;
+  --dur-tap: 80ms; --dur-swap: 180ms; --dur-sheet: 220ms; --dur-state: 280ms; --dur-done: 450ms;
+  --dur-press: 80ms; --dur-1: 80ms; --dur-2: 220ms; --dur-3: 280ms;
+  --t-fast: 80ms; --t-mid: 180ms; --t-slow: 280ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --haptic-ok: 12ms;
+  --r-s: 10px; --r: 14px; --r-l: 16px; --r-xl: 22px; --r-pill: 999px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --faint: #8a95b8; }
+}
+:root[data-theme="dark"] { --faint: #8a95b8; }
+html.sx {
+  --faint: #666f8c;
+  --s2: #c2491a; --s3: #13805a;
+  --fs-xs: 13px; --fs-s: 15px; --fs-m: 17px; --fs-l: 21px; --fs-xl: 30px; --fs-word: 50px; --fs-display: 76px;
+  --dur-tap: 80ms; --dur-swap: 180ms; --dur-sheet: 220ms; --dur-state: 280ms; --dur-done: 450ms;
+  --dur-press: 80ms; --dur-1: 80ms; --dur-2: 220ms; --dur-3: 280ms;
+  --t-fast: 80ms; --t-mid: 180ms; --t-slow: 280ms;
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --haptic-ok: 12ms;
+}
+@media (prefers-color-scheme: dark) {
+  html.sx:not([data-theme="light"]) { --faint: #8a95b8; --s2: #e07a45; --s3: #3dba86; }
+}
+html.sx[data-theme="dark"] { --faint: #8a95b8; --s2: #e07a45; --s3: #3dba86; }
+@media (prefers-reduced-motion: reduce) {
+  :root, html.sx {
+    --dur-tap: 1ms; --dur-swap: 1ms; --dur-sheet: 1ms; --dur-state: 1ms; --dur-done: 1ms;
+    --dur-press: 1ms; --dur-1: 1ms; --dur-2: 1ms; --dur-3: 1ms;
+    --t-fast: 1ms; --t-mid: 1ms; --t-slow: 1ms;
+  }
+}

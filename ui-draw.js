@@ -853,7 +853,15 @@
     function changed() { opts.onChange(ready()); }
     // 타자 모드 (펜·태블릿이 없을 때). 기기마다 마지막 선택을 기억
     var typing = false, typeBox = null, typeInp = null;
-    function ready() { return typing ? !!(typeInp && typeInp.value.trim()) : !!photo || strokes.some(function (s) { return s.length > 1; }); }
+    function inkEnough() {
+      var n = 0, len = 0;
+      strokes.forEach(function (s) {
+        n += s.length;
+        for (var i = 1; i < s.length; i++) { var dx = s[i].x - s[i - 1].x, dy = s[i].y - s[i - 1].y; len += Math.sqrt(dx * dx + dy * dy); }
+      });
+      return n >= 8 && len >= 24;
+    }
+    function ready() { return typing ? !!(typeInp && typeInp.value.trim()) : !!photo || inkEnough(); }
     function usePhoto(f) { if (!f) return; U.shrinkImage(f, 1600).then(function (b) { photo = b; showPhoto(); }, function () { photo = f; showPhoto(); }); }
     // 파일 고르기 (사진첩·파일) — 카메라는 아래 '촬영' 버튼
     var file = U.el('input', { type: 'file', accept: 'image/*', class: 'hidden', 'data-act': 'photo-file', onchange: function () { usePhoto(file.files && file.files[0]); } });
@@ -928,15 +936,21 @@
       lineOn = !lineOn; U.store.set('hw_pad_line', lineOn ? 1 : 0); pad.classList.toggle('noline', !lineOn);
       lineBtn.classList.toggle('on', lineOn); lineBtn.setAttribute('aria-pressed', lineOn ? 'true' : 'false');
     }, { 'data-act': 'pad-line', 'aria-pressed': lineOn ? 'true' : 'false', 'aria-label': U.tx('Show or hide the guide line', '기준선 보이기·숨기기') });
-    var tools = U.el('div', { class: 'actions pad-tools' },
+    var more = U.el('div', { class: 'pad-more', hidden: true, 'data-act': 'pad-more' },
       U.btn(U.tx('Write big', '크게 쓰기'), 'ghost xs', bigOpen, { 'data-act': 'pad-big' }),
+      lineBtn,
+      U.btn([U.icon('camera'), U.tx('Photo', '사진')], 'ghost xs', function () { U.camera().then(usePhoto); }, { 'data-act': 'photo', 'aria-label': U.tx('Take a photo of your paper', '종이 사진 찍기') }),
+      U.btn([U.icon('image'), U.tx('File', '파일')], 'ghost xs', function () { file.value = ''; file.click(); }, { 'data-act': 'photo-pick', 'aria-label': U.tx('Choose a photo file', '사진 파일 고르기') }));
+    var moreBtn = U.btn(U.tx('More', '더 보기'), 'ghost xs', function () {
+      var on = more.hasAttribute('hidden');
+      if (on) more.removeAttribute('hidden'); else more.setAttribute('hidden', '');
+      moreBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    }, { 'data-act': 'pad-more-toggle', 'aria-expanded': 'false' });
+    var tools = U.el('div', { class: 'actions pad-tools' },
       U.btn(U.tx('Undo', '되돌리기'), 'ghost xs', undo, { 'data-act': 'undo' }),
       U.btn(U.tx('Clear', '지우기'), 'ghost xs', clear, { 'data-act': 'clear' }),
-      lineBtn,
-      U.el('span', { class: 'grow' }),
-      U.btn([U.icon('camera'), U.tx('Photo', '사진')], 'ghost xs', function () { U.camera().then(usePhoto); }, { 'data-act': 'photo', 'aria-label': U.tx('Take a photo of your paper', '종이 사진 찍기') }),   // T146zq 보조 단추 = 작은 한 줄
-      U.btn([U.icon('image'), U.tx('File', '파일')], 'ghost xs', function () { file.value = ''; file.click(); }, { 'data-act': 'photo-pick', 'aria-label': U.tx('Choose a photo file', '사진 파일 고르기') }));
-    wrap.appendChild(penRow); wrap.appendChild(pad); wrap.appendChild(paperBox); wrap.appendChild(photoBox); wrap.appendChild(tools); wrap.appendChild(file);
+      moreBtn);
+    wrap.appendChild(penRow); wrap.appendChild(pad); wrap.appendChild(paperBox); wrap.appendChild(photoBox); wrap.appendChild(tools); wrap.appendChild(more); wrap.appendChild(file);
     if (opts.allowType) { wrap.appendChild(typeBox); wrap.appendChild(U.el('div', { class: 'row' }, U.el('span', { class: 'grow' }), switchBtn)); if (mode0 === 'type') setTimeout(function () { setTyping(true); }, 0); }
     layout();
     setTimeout(size, 0); window.addEventListener('resize', size);

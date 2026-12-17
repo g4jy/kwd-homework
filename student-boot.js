@@ -14,7 +14,7 @@
   if (!k) {
     var host = document.querySelector('[data-act="no-key"]');
     if (!host) {
-      document.getElementById('app').innerHTML = '<div class="wrap"><div class="state" role="alert" data-act="no-key"><div class="state-ic" aria-hidden="true">!</div><h2>Link needed</h2><p class="small">Please open the link Dongjae sent you. 선생님이 보낸 링크로 열어 주세요.</p></div></div>';
+      document.getElementById('app').innerHTML = '<div class="wrap"><div class="state" role="status" data-act="no-key"><div class="state-plane" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg></div><h2>Hi! Open your homework link</h2><p>Please open the link Dongjae sent you.</p><p lang="ko">동재 선생님이 보낸 내 링크로 열어 주세요</p></div></div>';
       host = document.querySelector('[data-act="no-key"]');
     }
     if (!previewPage) {
