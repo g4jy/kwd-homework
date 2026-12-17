@@ -11,7 +11,7 @@ var CFG = { key: null, api: null };
  *  - 한 화면(열기 한 번)이 부르는 파일은 그 열기 때의 묶음에서만 꺼냄(열다가 묶음이 바뀌어도 섞이지 않음).
  *  - 판 이름(VER)이 바뀌면 새 서비스 워커가 새 묶음을 받고 옛 판 캐시를 지움 → 다음 열기에 새 파일.
  * 되돌리기 = 이 파일을 12/07 앞 판(인터넷 먼저 · 8초 뒤 저장본)으로 되돌리고 판 이름을 한 칸 더 올림 */
-var VER = 'kwd-shell-v100', META = 'kwd-meta', SHELL_FILES = ['student.html', 'me.html', 'unit-meta.js', 'prefs/ui.json', 'app.css', 'student-v2.css', 'config.js', 'hangul.js', 'pron.js', 'ui.js', 'student.js', 'student-v2.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var VER = 'kwd-shell-v102', META = 'kwd-meta', SHELL_FILES = ['student.html', 'me.html', 'unit-meta.js', 'prefs/ui.json', 'app.css', 'student-v2.css', 'config.js', 'hangul.js', 'pron.js', 'ui.js', 'ui-draw.js', 'student.js', 'student-task.js', 'student-v1.js', 'student-v2.js', 'student-v2-task.js', 'student-v2-more.js', 'student-boot.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 var SCOPE = new URL('./', self.location).pathname, CHECK_GAP = 10000, lastCheck = 0, checking = null, pins = {};
 function metaKey(n) { return 'meta/' + VER + '/' + n; }
 function metaGet(n) { return caches.open(META).then(function (c) { return c.match(metaKey(n)); }).then(function (r) { return r ? r.text() : null; }); }
@@ -19,12 +19,19 @@ function metaPut(n, v) { return caches.open(META).then(function (c) { return c.p
 function metaDel(n) { return caches.open(META).then(function (c) { return c.delete(metaKey(n)); }); }
 function mine(b) { return !!b && b.indexOf(VER + '.') === 0; }
 function curBundle() { return metaGet('cur').then(function (b) { return mine(b) ? b : null; }); }
-/** 화면 파일 전부를 받음 (하나라도 200 이 아니거나 돌려보낸 답이면 실패) → [[이름, 답]] */
+/** 화면 파일 전부를 받음 (하나라도 200 이 아니거나 돌려보낸 답이면 실패) → [[이름, 답]]
+ *  본문은 헤더가 오자마자 읽음. 크롬은 본문을 안 읽은 fetch 를 호스트마다 약 6개에서 멈추고, 나머지는 보내지 않음.
+ *  HTTP/2 도 같다(연결이 하나여도 설치가 installing 에서 멈춤). 15개 넘게 본문 없이 기다리면 설치가 끝나지 않는다. */
 function fetchAll(mode) {
   return Promise.all(SHELL_FILES.map(function (f) {
     return fetch(new Request(f, { cache: mode })).then(function (r) {
-      if (!r || r.status !== 200 || r.redirected) throw new Error('shell ' + f + ' ' + (r && r.status));
-      return [f, r];
+      var bad = !r || r.status !== 200 || r.redirected;
+      var read = r && r.arrayBuffer ? r.arrayBuffer() : Promise.resolve(new ArrayBuffer(0));
+      return read.then(function (buf) {
+        if (bad) throw new Error('shell ' + f + ' ' + (r && r.status));
+        var h = new Headers(r.headers); h.set('Cache-Control', 'no-cache');
+        return [f, new Response(buf, { status: r.status, statusText: r.statusText, headers: h })];
+      }, function () { throw new Error('shell ' + f + ' body'); });
     });
   }));
 }
