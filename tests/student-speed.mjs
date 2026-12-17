@@ -110,7 +110,10 @@ async function openTask(page, id) {
   const grp = page.locator('[data-act="group"]');
   const n = await grp.count();
   for (let i = 0; i < n; i++) {
-    if ((await grp.nth(i).getAttribute('aria-expanded')) !== 'true') await grp.nth(i).click();
+    if ((await grp.nth(i).getAttribute('aria-expanded')) !== 'true') {
+      const chev = grp.nth(i).locator('.chev');
+      if (await chev.count()) await chev.click(); else await grp.nth(i).click();
+    }
   }
   if (await row.count() && await row.first().isVisible()) { await row.first().click(); return; }
   await page.evaluate((tid) => window.KWD_APP.goTask(tid), id);
@@ -327,7 +330,7 @@ try {
     await s.page.goto('http://127.0.0.1:8766/student.html', { waitUntil: 'commit' });
     await s.page.waitForSelector('[data-act="no-key"] h2', { timeout: 8000 });
     const early = await s.page.evaluate(() => document.querySelector('[data-act="no-key"] h2').textContent);
-    report('no-key link needed', early === 'Link needed', early);
+    report('no-key link needed', early === 'Hi! Open your homework link', early);
     await s.context.close();
   }
 } finally {

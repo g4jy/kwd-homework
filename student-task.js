@@ -817,7 +817,7 @@
       b.appendChild(w.node);
       if (w.result()) setReady(true, ''); else if (mustRec) setReady(false, recNeed); else setReady(true, recNote);
       getAns = function () { var r = w.result(), a = { sec: r ? r.sec : 0 }; if (!r) { a.rec_why = w.why() || 'skip'; if (U.inClassNow(((self.data || {}).student || {}).class_win)) a.class_now = 1; } return a; };   // T126c 0초 까닭 기록 (서버 answer 에 그대로)
-      getMedia = function () { var r = w.result(); return r ? U.blobToB64(r.blob).then(function (b64) { return { b64: b64, mime: r.mime }; }) : Promise.resolve(null); };
+      getMedia = function () { var r = w.result(); if (r && r.blob) { try { t._lastRec = { url: URL.createObjectURL(r.blob), sec: r.sec || 0 }; } catch (e) { /* 없음 */ } } return r ? U.blobToB64(r.blob).then(function (b64) { return { b64: b64, mime: r.mime }; }) : Promise.resolve(null); };
     } else if (st.kind === 'type_en' && (!U.enMode() || t._enPick)) {   // T146a 처음 한 번(또는 '답 방식 바꾸기'): 어떻게 답할까요?
       b.appendChild(this.enModePick(t));
       return b;
@@ -849,6 +849,9 @@
       if (t.type === 'sp_qa') b.appendChild(el('div', { class: 'tiny' }, U.tx('Answer about yourself — in Korean. You will read it aloud next.', '내 이야기로 한국어로 대답을 쓰세요. 다음에 소리 내어 읽어요.')));   // T146y 3 쓰기 → 녹음
       var pad = U.handPad({ allowType: self.data.student.allow_type, hint: t.type === 'write' ? U.tx('Write here — or take a photo of your paper', '여기에 쓰거나 종이 사진을 찍으세요') : U.tx('Write the Korean here', '여기에 한국어로 쓰세요'), onChange: function (v) { setReady(v); } });
       b.appendChild(pad.node);
+      var hintBtn = shNode && shNode.querySelector && shNode.querySelector('[data-act="hint"]');
+      var moreBox = pad.node.querySelector('[data-act="pad-more"]');
+      if (hintBtn && moreBox) moreBox.insertBefore(hintBtn, moreBox.firstChild);
       getAns = function () { return {}; };
       getMedia = function () { return pad.export().then(function (m) { if (m.typed !== undefined) { t._lastTyped = m.typed; t._lastImg = null; } else { t._lastImg = 'data:' + m.mime + ';base64,' + m.b64; t._lastTyped = null; } setTimeout(function () { self.fillMine(t); }, 0); return m; }); };   // T146w C3 녹음 화면이 먼저 그려졌으면 채움
     } else if (st.kind === 'choice') {
@@ -1054,6 +1057,7 @@
     if (t.preview_only) wrap.appendChild(el('p', { class: 'tiny', 'data-act': 'diag-unapproved' }, U.tx('Teacher preview — not sent to the student yet', '선생님 미리 보기 — 아직 학생에게 안 감')));
     wrap.appendChild(el('p', { class: 'dq-q', lang: 'en', 'data-act': 'dq-prompt' }, q.prompt_en || ''));
     wrap.appendChild(diagStem(q));
+    wrap.appendChild(el('p', { class: 'dq-note', 'data-act': 'diag-advance' }, U.tx('Tap an answer to continue.', '답을 누르면 다음으로 넘어가요.', 1)));
     var wh = q.word_help || {}, wk = Object.keys(wh);
     if (wk.length) wrap.appendChild(el('div', { class: 'dq-help', 'data-act': 'dq-help' }, wk.map(function (k) { return el('span', { class: 'dq-w' }, el('span', { lang: 'ko' }, k), ' = ', el('span', { lang: 'en' }, wh[k])); })));
     var dcue = cueNode(t, st); if (dcue) wrap.appendChild(dcue);   // T093 §4

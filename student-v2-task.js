@@ -338,9 +338,12 @@
       var fbn = H.fbNode(t); if (fbn) return fbn;
       var ins = U.choiceIns(t);   // T093 R77 고르기 문항 = 누르기만('write the whole sentence' 지움)
       var cut = ins.search(/:\s*(?=[^:]*[가-힣])[^:]*$/);
-      if (cut > 0 && /[A-Za-z]/.test(ins.slice(0, cut))) return el('div', { class: 'pgroup' }, el('p', { class: 'dir2', lang: 'en', 'data-act': 'directive' }, ins.slice(0, cut).trim()),
-        fixMarked(this.markable(ins.slice(cut + 1).trim(), { cls: 'mat2', task_id: t.task_id, where: 'grammar' }), t.fix));
-      return fixMarked(this.markable(ins, { cls: 'prompt2 en', task_id: t.task_id, where: 'grammar' }), t.fix);
+      var node = (cut > 0 && /[A-Za-z]/.test(ins.slice(0, cut))) ? el('div', { class: 'pgroup' }, el('p', { class: 'dir2', lang: 'en', 'data-act': 'directive' }, ins.slice(0, cut).trim()),
+        fixMarked(this.markable(ins.slice(cut + 1).trim(), { cls: 'mat2', task_id: t.task_id, where: 'grammar' }), t.fix))
+        : fixMarked(this.markable(ins, { cls: 'prompt2 en', task_id: t.task_id, where: 'grammar' }), t.fix);
+      var stem = t.stem_ko || t.sentence || '';
+      if (stem && node.textContent.indexOf(stem) < 0) node = el('div', { class: 'pgroup' }, node, el('div', { class: 'prompt2 mat2', lang: 'ko', 'data-act': 'grammar-stem' }, stem));
+      return node;
     }
     if (t.type === 'ctx') {   // 12/11 HW2 D1 뜻 힌트: 서버 자료에 영어 뜻(hint_en·sentence_en·en)이 있을 때만 (스스로 공부 판과 같은 자리). 지금 서버는 안 보냄 = 안 보임
       var cm = fixMarked(this.markable(t.sentence, { cls: 'prompt2 mat2', task_id: t.task_id, where: 'context' }), t.fix), ce = t.hint_en || t.sentence_en || t.en;
@@ -434,7 +437,8 @@
     var holder = null;
     if (db) {
       holder = db.parentNode; db.className = 'btn pri';
-      if (db.getAttribute('data-act') !== 'check') { var lb = L.next; db.textContent = lb; db.setAttribute('data-label', lb); }   // 12/11 HW2 'Done' 은 단추 이름으로 쓰지 않음
+      if (db.getAttribute('data-act') !== 'check') { var lb = (st.kind === 'hand' || st.kind === 'ko_answer') ? U.tx('Submit answer', '답 보내기') : L.next; db.textContent = lb; db.setAttribute('data-label', lb); }   // 12/11 HW2 'Done' 은 단추 이름으로 쓰지 않음
+      if (st.kind === 'record') db.className = 'btn';
     }
     card.appendChild(box);
     cur.appendChild(card);
@@ -485,7 +489,7 @@
     if (ctxPick) { var wy = box.querySelector('[data-act="why"]'); if (wy) wy.remove(); }
     if (cue && cue.querySelector('.ask-fmt')) { var sl = inn.querySelector('[data-act="step-label"][data-step="' + st.step_id + '"]'); if (sl) sl.remove(); }   // 12/07 hw-14 같은 말 두 줄 → 형식 줄 하나
     var db = box.querySelector('[data-act="done"]') || box.querySelector('[data-act="check"]');   // 12/11 HW2 고르기 'Check' 도 아래 고정 큰 단추 하나로 (cardStageB 와 같음)
-    if (db) { var holder = db.parentNode; db.className = 'btn pri'; if (/Done|완료/.test(db.textContent)) { db.textContent = L.next; db.setAttribute('data-label', L.next); } foot.appendChild(db); if (holder && holder !== box && !holder.childNodes.length) holder.remove(); }
+    if (db) { var holder = db.parentNode; db.className = st && st.kind === 'record' ? 'btn' : 'btn pri'; if (db.getAttribute('data-act') !== 'check') { var lb2 = (st && (st.kind === 'hand' || st.kind === 'ko_answer')) ? U.tx('Submit answer', '답 보내기') : L.next; db.textContent = lb2; db.setAttribute('data-label', lb2); } foot.appendChild(db); if (holder && holder !== box && !holder.childNodes.length) holder.remove(); }
     inn.appendChild(box);
     return stage;
   };
@@ -515,6 +519,8 @@
       inn.appendChild(el('p', { class: 'prompt2', 'data-act': 'diag-done' }, U.tx('Thank you! ' + t.steps.length + ' questions done.', '고마워요! ' + t.steps.length + '문항 끝.')));
     } else {
       var pn = this.promptNode(t); if (pn) inn.appendChild(pn);
+      if (t.type === 'mission') (t.turns || []).forEach(function (q) { inn.appendChild(el('div', { class: 'bubble', 'data-act': 'kept-q', lang: 'en' }, q)); });
+      if (t._lastRec && t._lastRec.url) inn.appendChild(el('div', { class: 'mine', 'data-act': 'kept-rec' }, el('p', { class: 'steplbl' }, L.yours), U.player(t._lastRec.url, { sec: t._lastRec.sec, act: 'my-rec' })));
       var lastEn = t._lastEn || (this._mineEn || {})[t.task_id];   // 12/07 hw-14: 저장 뒤 서버 값으로 다시 그려도 방금 쓴 영어 답이 남음 (옛: 'Saved ✓' 와 함께 사라짐)
       if (t._lastImg || t._lastTyped || lastEn) inn.appendChild(el('div', { class: 'mine', 'data-act': 'my-answer' }, el('p', { class: 'steplbl' }, L.yours),   // T108e 이 기기에서 방금 쓴 손글씨·사진·타자 (T146u M4b 영어 타자 답도)
         t._lastImg ? el('img', { class: 'thumb', src: t._lastImg, alt: L.yours }) : t._lastTyped ? el('div', { class: 'prompt2', lang: 'ko' }, t._lastTyped) : el('div', { class: 'prompt2 en', lang: 'en' }, lastEn)));
@@ -522,7 +528,10 @@
       var pvIn = false;   // T146zb 미리 보기도 고르기는 고른 것·정답 (stepResult 안에 미리 보기 줄이 같이 있음)
       t.steps.forEach(function (s) { if (!s.sub) return; if (s.sub.grade_status === 'preview') { pv = true; if (s.kind === 'hand') { var rh = self.stepResult(t, s); if (rh && rh.getAttribute && rh.getAttribute('data-act') === 'local-check') inn.appendChild(rh); } if (s.kind === 'choice') { var rp = self.stepResult(t, s); if (rp && rp.querySelector && rp.querySelector('[data-act="local-result"]')) { inn.appendChild(rp); pvIn = true; } } return; } var rs = self.stepResult(t, s); if (!rs) return; if (rs.getAttribute && rs.getAttribute('data-act') === 'sending-note') { if (sbarOn || inn.querySelector('[data-act="sending-note"]')) return; }   /* 12/07 hw-14 위 띠가 이미 'Sending…' */ inn.appendChild(rs); });   // T146zq 'Saved ✓' 은 한 번만
       if (pv && !pvIn) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'preview-note' }, L.previewNote));   // T119 미리 보기: 한 줄만
-      if (t.steps.some(function (s) { return H.isWaiting(s.sub); })) inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'waiting' }, L.sent));
+      var failedSend = t.steps.some(function (s) { return s.sub && s.sub.local_error; });
+      var sendingNow = t.steps.some(function (s) { return s.sub && s.sub.grade_status === 'sending'; });
+      if (!failedSend && t.steps.some(function (s) { return H.isWaiting(s.sub); })) inn.appendChild(el('p', { class: 'sent-note', 'data-act': 'waiting' }, L.sent));
+      else if (!failedSend && sendingNow) inn.appendChild(el('p', { class: 'sent-note', 'data-act': 'sending-note' }, U.tx('Sending…', '보내는 중…')));
       var mb = this.modelBox(t); if (mb && mb.childNodes.length) { var lab = mb.querySelector('.tiny'); inn.appendChild(mb); }   // T109e 이름표는 modelBox 가 설정 언어로 (모범 답 / 답 예시)
       if (t.type === 'mission') { var rep = null; t.steps.forEach(function (s) { if (s.sub && s.sub.auto && s.sub.auto.mission_report) rep = s.sub.auto.mission_report; }); if (rep) inn.appendChild(H.missionReport(rep)); }
     }
