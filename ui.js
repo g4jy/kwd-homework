@@ -1164,12 +1164,37 @@
     });
     return m[url];
   };
+  U.taskFiles = function () { var f = ['hangul.js', 'pron.js', 'ui-draw.js', 'student-task.js']; if (window.HW_V2) f.push('student-v2-task.js'); return f; };
+  /** 12/18 문항 화면 파일을 미리 '받기만' 함 (실행은 안 함 = 첫 화면을 그리는 일을 막지 않음). → 다 받았을 때 풀리는 약속.
+   *  전: 창 load + 0.6초 뒤에야 받기 시작 → 목록이 보이자마자 누르면 그때부터 받느라 느린 망에서 약 1초를 기다림.
+   *  부르는 때 = 이 파일(ui.js)이 실행될 때 = 첫 화면 큰 파일이 거의 다 온 때라 첫 화면 파일과 망을 다투지 않음. 주소는 needScript 와 같아 한 번만 받음 */
+  U.preTask = function () {
+    if (U._preP) return U._preP;
+    if (U.taskReady || U._taskP) return (U._preP = Promise.resolve());
+    var jobs = [];
+    try {
+      U.taskFiles().forEach(function (f) {
+        var l = document.createElement('link');
+        if (!l.relList || !l.relList.supports || !l.relList.supports('preload')) return;
+        jobs.push(new Promise(function (ok) { l.onload = ok; l.onerror = ok; }));
+        l.rel = 'preload'; l.as = 'script'; l.href = U.asset(f);
+        document.head.appendChild(l);
+      });
+    } catch (e) { /* 미리 받기는 없어도 됨: 누를 때 needTask 가 받음 */ }
+    return (U._preP = Promise.all(jobs).then(function () {}));
+  };
+  /** 12/18 목록을 한 번 그린 뒤(그 화면이 칠해진 다음) 문항 화면 파일을 실행해 둠 → 누르면 바로 열림. 한 번만 */
+  U.warmTask = function () {
+    if (U._warmT || U.taskReady) return;
+    U._warmT = 1;
+    var done = false, go = function () { if (done) return; done = true; U.needTask().catch(function () { /* 누를 때 다시 받음 */ }); };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { setTimeout(go, 0); });
+    setTimeout(go, 1500);   // 뒤에 있는 탭에는 rAF 가 오지 않음
+  };
   U.needTask = function () {
     if (U.taskReady) return Promise.resolve();
     if (U._taskP) return U._taskP;
-    var files = ['hangul.js', 'pron.js', 'ui-draw.js', 'student-task.js'];
-    if (window.HW_V2) files.push('student-v2-task.js');
-    U._taskP = Promise.all(files.map(function (f) { return U.needScript(f); })).then(function () {
+    U._taskP = Promise.all(U.taskFiles().map(function (f) { return U.needScript(f); })).then(function () {
       if (window.__kwdTaskInstall && window.__kwdInstallTask) window.__kwdInstallTask(window.__kwdTaskInstall);
       if (window.HW_V2 && window.__kwdV2TaskInstall && window.__kwdInstallV2Task) window.__kwdInstallV2Task(window.__kwdV2TaskInstall);
       U.taskReady = true;
@@ -1187,5 +1212,7 @@
     }, function (e4) { U._moreP = null; throw e4; });
     return U._moreP;
   };
+  // 12/18 학생 화면(열쇠 있음)이면 문항 화면 파일을 지금부터 받아 둠 (열쇠 없는 안내 화면에서는 받지 않음)
+  try { if (window.HW_V2 && window.HW_ASSET && (U.qs('k') || (!window.HW_NO_SAVED_KEY && !U.PREVIEW && U.store.get('hw_student_key', null)))) U.preTask(); } catch (e9) { /* 없어도 됨 */ }
   window.UI = U;
 })();

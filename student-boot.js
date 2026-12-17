@@ -39,7 +39,16 @@
     sv1.onerror = mountNow;
     document.head.appendChild(sv1);
   }
-  if (!previewPage && !UI.PREVIEW && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(function (r) { (r.active || r.waiting || r.installing) && (r.active || r.installing).postMessage && navigator.serviceWorker.ready.then(function (x) { x.active.postMessage({ type: 'key', key: k, api: HW_CONFIG.API_URL }); }); }).catch(function () {});
+  function regSw() { navigator.serviceWorker.register('sw.js').then(function (r) { (r.active || r.waiting || r.installing) && (r.active || r.installing).postMessage && navigator.serviceWorker.ready.then(function (x) { x.active.postMessage({ type: 'key', key: k, api: HW_CONFIG.API_URL }); }); }).catch(function () {}); }
+  if (!previewPage && !UI.PREVIEW && 'serviceWorker' in navigator) {
+    if (navigator.serviceWorker.controller) regSw();
+    else {
+      // 12/18 첫 방문(아직 서비스 워커 없음): 설치는 화면 파일 22개를 한 번 더 받음 → 문항 화면 파일이 다 온 뒤에 시작해 망을 다투지 않게 (늦어도 4초 뒤)
+      var swDone = false, swOnce = function () { if (swDone) return; swDone = true; regSw(); };
+      setTimeout(swOnce, 4000);
+      (UI.preTask ? UI.preTask() : Promise.resolve()).then(swOnce, swOnce);
+    }
+  }
   window.addEventListener('load', function () {
     setTimeout(function () {
       var jobs = [];

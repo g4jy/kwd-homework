@@ -196,6 +196,7 @@
     var hp = this._hist && this._hist.id === this.dayOverride ? this._hist.p : null; this._hist = null;   // 12/10 SP1 load 가 먼저 보낸 것
     if (this.dayOverride) return (hp || U.call('student.history', { key: self.key, dayset_id: self.dayOverride })).then(function (h) { self.day = h.day; self.overlayOutbox(); self.keepLocal(prevDay); self.render(); });
     this.day = d.day; this.overlayOutbox(); this.keepLocal(prevDay); this.render();
+    if (U.warmTask) U.warmTask();   // 12/18 목록이 그려졌으니 문항 화면 파일을 실행해 둠(받기는 ui.js 가 이미 시작)
   };
   /** T146zr 서버 값으로 day 를 바꿀 때 이 기기에서 이미 끝낸 단계·넘긴 문항은 그대로 둔다.
    * 서버 값은 요청한 때의 것이라 그 뒤에 한 단계(미리 보기는 서버에 아예 없음)를 지우면 목록이 0/4 로 돌아가고
