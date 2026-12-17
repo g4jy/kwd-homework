@@ -1,4 +1,4 @@
-/* Service worker upgrade: kwd-shell-v100 (main 66f70eb) -> kwd-shell-v108 (this branch).
+/* Service worker upgrade: kwd-shell-v100 (main 66f70eb) -> kwd-shell-v109 (this branch).
    Serves local files only. Apps Script hosts are mocked. Fake key only.
    node tests/sw-upgrade.mjs
    The server root is /tmp/kwd-serve-root (the file contains the directory).
@@ -306,15 +306,15 @@ try {
     });
   });
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
-  let v102 = await waitForCache('kwd-shell-v108.', 25000);
-  if (!v102 || !(v102.caches || []).some((k) => k.indexOf('kwd-shell-v108.') === 0)) {
+  let v102 = await waitForCache('kwd-shell-v109.', 25000);
+  if (!v102 || !(v102.caches || []).some((k) => k.indexOf('kwd-shell-v109.') === 0)) {
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
-    v102 = await waitForCache('kwd-shell-v108.', 25000);
+    v102 = await waitForCache('kwd-shell-v109.', 25000);
   }
   const names = (v102 && v102.caches) || [];
-  const v102Names = names.filter((k) => k.indexOf('kwd-shell-v108.') === 0);
+  const v102Names = names.filter((k) => k.indexOf('kwd-shell-v109.') === 0);
   const v100Left = names.filter((k) => k.indexOf('kwd-shell-v100') === 0);
-  report('2 v108 activates', !!(v102 && v102.controlled && v102Names.length && !v102.installing), JSON.stringify({ controlled: v102 && v102.controlled, v108: v102Names, waiting: v102 && v102.waiting }));
+  report('2 v109 activates', !!(v102 && v102.controlled && v102Names.length && !v102.installing), JSON.stringify({ controlled: v102 && v102.controlled, v109: v102Names, waiting: v102 && v102.waiting }));
   report('3 v100 caches gone', v100Left.length === 0, JSON.stringify(names));
 
   await page.waitForSelector('[data-act="hero"]', { timeout: 20000 });

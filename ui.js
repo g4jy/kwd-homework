@@ -667,6 +667,65 @@
       all: function (k) { return tx('readonly', function (st) { return st.getAll(window.IDBKeyRange.bound(k + '|', k + '|\uffff')); }).then(function (r) { return r ? (r.v || []) : null; }); }
     };
   })();
+  /* 12/18 Background Sync (되는 브라우저만 = 안드로이드 크롬 등): 앱을 닫아도 못 보낸 답을 서비스 워커(sw.js)가 보냄.
+   * 서비스 워커는 localStorage 를 못 읽음 → 보낼 답의 사본(계획)을 IndexedDB 'kwd-hw-sync' 에 둠. 원본은 그대로 localStorage 줄(이름·꼴 그대로).
+   *  · 칸 'plan' 이름 '<줄 이름>' → { k, api, tz, at, items: [{ cid, action, payload } | { cid, ref: 1 } (몸은 kwd-hw-keep 에) | { cid, wait: 1 } (서비스 워커는 여기서 멈춤)] } — 쓰는 쪽은 화면뿐
+   *  · 칸 'done' 이름 '<줄 이름>|<client_id>' → { k, cid, at } = 서비스 워커가 보내 서버가 받은 답 — 쓰는 쪽은 서비스 워커뿐, 화면이 줄에서 뺀 뒤 지움
+   * 화면과 서비스 워커는 같은 자물쇠(Web Locks 'kwd-outbox|<줄 이름>')를 잡은 쪽만 보냄 → 같은 답이 두 번 나가지 않음 (그래도 겹치면 서버가 client_id 로 한 번만 저장)
+   * 서비스 워커가 혼자 보내는 것은 student.step 뿐 (서버가 client_id 로 한 번만 저장하는 것). 다른 것(문항 넘기기·다시 하기)은 순서를 지켜 그 앞에서 멈추고 화면이 열리면 보냄.
+   * 안 되는 브라우저(iOS 사파리·파이어폭스)·미리 보기: 아무것도 쓰지 않고 예전 길 그대로 (온라인·화면 복귀 때 바로 보냄) */
+  U.BG_TAG = 'kwd-outbox';
+  U.BG_LOCK_WAIT = 200000;   // 자물쇠를 이만큼 기다려도 안 오면 그냥 보냄 (학생 보내기 상한 180초보다 김)
+  U.bgCan = function () {
+    try {
+      return !!(window.isSecureContext !== false && 'serviceWorker' in navigator && window.SyncManager && window.indexedDB && window.IDBKeyRange
+        && navigator.locks && navigator.locks.request && !(window.DemoApi && window.DemoApi.enabled()));
+    } catch (e) { return false; }
+  };
+  U.bgq = (function () {
+    var dbp = null, offTill = 0;   // 열기가 안 되는 기기: 1분 동안 다시 열어 보지 않음 (보낼 때마다 기다리지 않게)
+    function open() {
+      if (dbp) return dbp;
+      if (Date.now() < offTill) return Promise.resolve(null);
+      dbp = new Promise(function (res) {
+        try {
+          var rq = window.indexedDB.open('kwd-hw-sync', 1);
+          rq.onupgradeneeded = function () { ['plan', 'done'].forEach(function (n) { try { rq.result.createObjectStore(n); } catch (e) { /* 이미 있음 */ } }); };
+          rq.onsuccess = function () { var db = rq.result; db.onversionchange = function () { try { db.close(); } catch (e) { /* 무시 */ } dbp = null; }; db.onclose = function () { dbp = null; }; res(db); };
+          rq.onerror = function () { res(null); };
+          rq.onblocked = function () { res(null); };
+          setTimeout(function () { res(null); }, 4000);
+        } catch (e) { res(null); }
+      }).then(function (db) { if (!db) { dbp = null; offTill = Date.now() + 60000; } return db; });
+      return dbp;
+    }
+    function tx(store, mode, fn) {
+      return open().then(function (db) {
+        if (!db) return null;
+        return new Promise(function (res) {
+          try {
+            var t = db.transaction(store, mode), rq = fn(t.objectStore(store));
+            t.oncomplete = function () { res({ v: rq && rq.result }); };
+            t.onerror = function () { res(null); };
+            t.onabort = function () { res(null); };
+          } catch (e) { res(null); }
+        });
+      }).catch(function () { return null; });
+    }
+    return {
+      /** 계획 쓰기 (rec 가 없으면 지움) */
+      plan: function (k, rec) { return tx('plan', 'readwrite', function (st) { return rec ? st.put(rec, k) : st.delete(k); }).then(function (r) { return !!r; }); },
+      /** 서비스 워커가 보낸 답의 client_id 들 (못 읽으면 []) */
+      done: function (k) {
+        return tx('done', 'readonly', function (st) { return st.getAllKeys(window.IDBKeyRange.bound(k + '|', k + '|\uffff')); })
+          .then(function (r) { return ((r && r.v) || []).map(function (x) { return String(x).slice(k.length + 1); }); });
+      },
+      clear: function (k, cids) {
+        if (!cids || !cids.length) return Promise.resolve(true);
+        return tx('done', 'readwrite', function (st) { cids.forEach(function (c) { st.delete(k + '|' + c); }); return null; }).then(function (r) { return !!r; });
+      }
+    };
+  })();
   U.hasMedia = function (it) { var p = it && it.payload; return !!(p && (p.media || p.media2)); };
   /* 12/17 선생님 미리 보기(#preview)를 학생 기기에서 열면 못 보낸 답이 지워졌음: 15초 타이머·온라인·화면 복귀가 미리 보기에서도 보내기를 불렀고,
    * '미리 보기 — 저장 안 함' 거절을 서버 거절로 보고 줄에서 뺀 뒤 실패 줄에도 안 남김.
@@ -674,10 +733,11 @@
   U.Outbox = function (name) {
     this.key = 'hw2_outbox_' + name; this.busy = false; this.wait = 2000; this.listeners = [];
     this.ro = !!U.PREVIEW;
+    this.bg = !this.ro && U.bgCan(); this.lockName = 'kwd-outbox|' + this.key; this.mirrorP = null;   // 12/18 Background Sync 를 쓰는 브라우저인가
     this.lostKey = this.key + '_unsaved'; this.metaKey = this.lostKey + '_meta'; this.failKey = this.key + '_failed';
     this.ver = null; this.next = 0;
     this.kept = {}; this.keeping = {}; this.keepFail = {}; this.lsItems = [];   // 12/18 IndexedDB 에 든 답(client_id) · 넣는 중 · 못 넣음 · 지금 localStorage 줄에 든 답
-    if (this.ro) { this.mem = []; this.lost = []; this.failed = []; this.meta = {}; return; }
+    if (this.ro) { this.mem = []; this.lost = []; this.failed = []; this.meta = {}; this.swTalk(); return; }
     this.mem = U.store.get(this.key, []);
     this.lsItems = this.mem.slice();
     // 12/04 저장 못 한 답(서버가 영영 받지 않음): 지우지 않고 이 폰에 남김 (빨간 띠 없이, 학생이 볼 수 있게)
@@ -706,7 +766,13 @@
     var due = function () { if (!document.hidden && Date.now() >= self.next) self.flush(); };
     this.next = 0;
     setInterval(due, 15000);
-    document.addEventListener('visibilitychange', due);
+    // 12/18 화면으로 돌아오면(앱을 다시 봄 · 뒤로 가기로 되살아남) 기다리는 시간(2~60초)을 무시하고 바로 한 번 보냄 (전: 기다리는 시간이 남았으면 15초 타이머까지 기다림).
+    //  화면을 떠날 때 못 보낸 답이 있으면 Background Sync 에 맡김(되는 브라우저만) → 앱을 닫아도 서비스 워커가 보냄
+    var back = function () { if (document.hidden) self.bgReg(); else self.flush(); };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) back(); });
+    window.addEventListener('pagehide', function () { self.bgReg(); });
+    this.swTalk();
     // 12/04 폰으로 돌아오면(앱을 다시 봄) 넘기기를 바로 다시 확인 (기다리는 시간 무시)
     document.addEventListener('visibilitychange', function () { if (!document.hidden) self.kickAdv(true); });
     // 12/04 띠 상태가 시간만으로 바뀔 때(기다린 지 3분) 다시 그림
@@ -776,6 +842,7 @@
     var bare = this.mem.filter(function (it) { var c = cidOf(it); return held.indexOf(it) < 0 && !inIdb(it) && !(c && self.keeping[c]); });
     bare.forEach(function (it) { self.keepItem(it, true); });   // 줄에 못 들어간 글 답도 IndexedDB 에 (끝나면 save 가 다시 불림)
     bare = bare.filter(function (it) { var c = cidOf(it); return !(c && self.keeping[c]); });
+    this.mirror();   // 12/18 서비스 워커가 읽을 사본
     if (bare.length && !this._storeWarned) { this._storeWarned = 1; U.clientLog(bare[0].payload.key, 'store_fail', { n: bare.length, err: 'not kept ' + bare.length + ' of ' + this.mem.length + (this.idbOff ? ' · no idb' : '') }); }
     this.emit();
   };
@@ -812,7 +879,8 @@
       if (add.length) self.mem = self.mem.concat(add).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
       self.mem.forEach(function (it) { self.keepItem(it); });
       self.hydrated = 1;
-      if (add.length || Object.keys(self.kept).length) self.save();
+      if (add.length || Object.keys(self.kept).length) self.save(); else self.mirror();
+      if (!self.mem.length) self.sweep();   // 12/18 서비스 워커가 남긴 'done' 정리
       self.flush();
     });
   };
@@ -1000,31 +1068,131 @@
     if (i0 !== 0) this.kickAdv(false);
     if (i0 < 0) return;   // 11/23b 넘기는 중인 새 세트의 답: 넘기기·새 세트 받기가 끝나면 보냄 (그 화면이 flush 를 부름 · 15초 타이머) · 12/04 넘기기가 실패했으면 다시
     this.busy = true;
-    var many = this.batch();
-    if (many) {
-      U.call('student.steps', { key: many[0].payload.key, items: many.map(function (it) { var q = Object.assign({}, it.payload); delete q.key; return q; }) }, true).then(function (res) {
-        var rs = (res && res.results) || [];
-        many.forEach(function (it) { self.drop(it); }); self.busy = false; self.wait = 2000; self.next = 0;
-        many.forEach(function (it, i) {
-          var r = rs[i] || { ok: false, error: 'no result' };
-          if (r.ok) { if (it.resolve) it.resolve(r.data); }
-          else { self.rejected(it, r.error); if (it.reject) { var e = new Error(r.error); e.server = true; it.reject(e); } }
+    // 12/18 Background Sync 를 쓰는 브라우저: 자물쇠를 잡고(서비스 워커가 보내는 중이면 끝날 때까지 기다림) 서비스 워커가 이미 보낸 답을 줄에서 뺀 뒤 보냄.
+    //  다른 브라우저·미리 보기는 예전처럼 바로 보냄(turn 이 곧바로 부름)
+    this.turn(function (end) {
+      var i0 = self.freeAt();
+      if (i0 < 0) { self.busy = false; end(); if (!self.mem.length) self.flush(); return; }   // 기다리는 사이 서비스 워커가 다 보냄
+      var many = self.batch();
+      if (many) {
+        U.call('student.steps', { key: many[0].payload.key, items: many.map(function (it) { var q = Object.assign({}, it.payload); delete q.key; return q; }) }, true).then(function (res) {
+          var rs = (res && res.results) || [];
+          many.forEach(function (it) { self.drop(it); }); self.busy = false; end(); self.wait = 2000; self.next = 0;
+          many.forEach(function (it, i) {
+            var r = rs[i] || { ok: false, error: 'no result' };
+            if (r.ok) { if (it.resolve) it.resolve(r.data); }
+            else { self.rejected(it, r.error); if (it.reject) { var e = new Error(r.error); e.server = true; it.reject(e); } }
+          });
+          self.save();
+          self.flush();
+        }, function (err) {
+          self.busy = false; end();
+          if (err.server && /unknown action/i.test(String(err.message || ''))) { self.noBatch = true; return self.flush(); }   // 옛 서버
+          self.fail(many[0], err);
         });
-        self.save();
+        return;
+      }
+      var item = self.mem[i0];
+      U.call(item.action, item.payload, true).then(function (res) {
+        self.drop(item); self.busy = false; end(); self.wait = 2000; self.next = 0; self.save();
+        if (item.resolve) item.resolve(res);
         self.flush();
-      }, function (err) {
-        self.busy = false;
-        if (err.server && /unknown action/i.test(String(err.message || ''))) { self.noBatch = true; return self.flush(); }   // 옛 서버
-        self.fail(many[0], err);
+      }, function (err) { self.busy = false; end(); self.fail(item, err); });
+    });
+  };
+  /** 12/18 보낼 차례 하나. Background Sync 를 안 쓰면 바로 run. 쓰면: 자물쇠 → 서비스 워커가 보낸 답 빼기(pull) → run(end).
+   *  end() = 차례 끝: 사본(계획)이 다 쓰인 뒤 'done' 을 지우고 자물쇠를 놓음 (그래야 서비스 워커가 옛 사본을 보고 다시 보내지 않음) */
+  U.Outbox.prototype.turn = function (run) {
+    var self = this;
+    if (!this.bg) return run(function () {});
+    var started = false, ended = false, free = null, tm = null;
+    var lim = function (p, ms) { return Promise.race([p, new Promise(function (ok) { setTimeout(ok, ms); })]); };
+    var end = function () {
+      if (ended) return; ended = true;
+      Promise.resolve().then(function () { return lim(Promise.resolve(self.mirrorP), 5000); }).then(function () {
+        var seen = self._doneSeen || []; self._doneSeen = [];
+        return lim(U.bgq.clear(self.key, seen), 5000);
+      }).catch(function () { /* 무시 */ }).then(function () { if (free) free(); });
+    };
+    var start = function () {
+      if (started) return; started = true; clearTimeout(tm);
+      try { run(end); } catch (e) { self.busy = false; end(); throw e; }
+    };
+    tm = setTimeout(start, U.BG_LOCK_WAIT);   // 자물쇠가 끝내 안 오면 그냥 보냄: 답이 멈추는 것보다 낫고, 겹쳐도 서버가 client_id 로 한 번만 저장
+    try {
+      navigator.locks.request(this.lockName, function () {
+        return new Promise(function (res) {
+          free = res;
+          if (started) { if (ended) res(); return; }   // 기다리다 이미 보냄
+          lim(self.pull(), 3000).then(start, start);
+        });
+      }).catch(function () { start(); });
+    } catch (e) { start(); }
+  };
+  /** 12/18 서비스 워커가 보낸 답('done')을 줄에서 뺌. 기다리던 화면에는 '저장함(보낼 예정)'과 같은 답 */
+  U.Outbox.prototype.pull = function () {
+    var self = this;
+    return U.bgq.done(this.key).then(function (cids) {
+      if (!cids.length) return;
+      var hit = 0;
+      self.mem.slice().forEach(function (it) {
+        var c = it.payload && it.payload.client_id;
+        if (!c || cids.indexOf(c) < 0) return;
+        self.drop(it); hit++;
+        if (it.resolve) { it.resolve({ queued: true }); it.resolve = null; it.reject = null; }
       });
-      return;
-    }
-    var item = this.mem[i0];
-    U.call(item.action, item.payload, true).then(function (res) {
-      self.drop(item); self.busy = false; self.wait = 2000; self.next = 0; self.save();
-      if (item.resolve) item.resolve(res);
-      self.flush();
-    }, function (err) { self.busy = false; self.fail(item, err); });
+      self._doneSeen = (self._doneSeen || []).concat(cids);
+      if (hit) { self.wait = 2000; self.next = 0; self.save(); } else self.mirror();
+    }).catch(function () { /* 못 읽으면 그대로 보냄 (서버가 client_id 로 한 번만 저장) */ });
+  };
+  /** 12/18 보낼 것이 없을 때도 서비스 워커가 남긴 'done' 을 한 번 정리 */
+  U.Outbox.prototype.sweep = function () {
+    var self = this;
+    if (!this.bg || this.busy || this._sweeping) return;
+    this._sweeping = 1;
+    this.turn(function (end) { self._sweeping = 0; end(); });
+  };
+  /** 12/18 서비스 워커가 읽을 사본(계획)을 지금 줄대로 다시 씀. 붙잡힌 답(넘기기 확인 전)은 넣지 않음 */
+  U.Outbox.prototype.mirror = function () {
+    if (!this.bg) return null;
+    var self = this, items = [], api = (window.HW_CONFIG || {}).API_URL || '', tz = '';
+    this.mem.forEach(function (it) {
+      var p = it.payload || {}, c = p.client_id;
+      if (U.adv && U.adv.holds(p)) return;
+      if (c && self.kept[c]) items.push({ cid: c, ref: 1 });
+      else if (c && it.action === 'student.step' && !U.hasMedia(it)) { try { items.push({ cid: c, action: it.action, payload: JSON.parse(JSON.stringify(p)) }); } catch (e) { items.push({ cid: c, wait: 1 }); } }
+      else items.push({ cid: c || '', wait: 1 });
+    });
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* 없음 */ }
+    var rec = items.length && api ? { k: this.key, api: api, tz: tz, at: Date.now(), items: items } : null;
+    if (!rec && this._planned === 0) return this.mirrorP;   // 이미 비움
+    this._planned = rec ? 1 : 0;
+    this.mirrorP = U.bgq.plan(this.key, rec);
+    return this.mirrorP;
+  };
+  /** 12/18 못 보낸 답이 있으면 Background Sync 에 맡김 (같은 이름으로 여러 번 맡겨도 하나). 권한이 꺼져 있거나 서비스 워커가 아직 없으면 조용히 넘어감 = 예전 길 */
+  U.Outbox.prototype.bgReg = function () {
+    if (!this.bg || !this.mem.length) return;
+    try {
+      this.mirror();
+      var go = function (r) { return r && r.sync && r.active ? r.sync.register(U.BG_TAG) : null; };
+      Promise.resolve(this.swReg ? go(this.swReg) : navigator.serviceWorker.getRegistration().then(go)).catch(function () { /* 무시 */ });
+    } catch (e) { /* 무시 */ }
+  };
+  /** 12/18 서비스 워커와 말하기: 'outbox-ask' = 화면이 살아 있나(보이는 화면이면 화면이 보냄 · 미리 보기면 서비스 워커도 보내지 않음) · 'outbox-done' = 서비스 워커가 보냄 → 줄에서 뺌 */
+  U.Outbox.prototype.swTalk = function () {
+    var self = this;
+    if (!U.bgCan()) return;
+    try {
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        var d = e.data || {};
+        if (d.type === 'outbox-ask') {
+          if (e.ports && e.ports[0]) e.ports[0].postMessage({ k: self.key, ro: self.ro ? 1 : 0, vis: document.hidden ? 0 : 1, n: self.mem.length });
+          if (!self.ro && !document.hidden && Date.now() >= self.next) self.flush();   // 보이는 화면이 보냄 (실패 뒤 기다리는 시간은 지킴)
+        } else if (d.type === 'outbox-done' && !self.ro) { if (self.mem.length) self.flush(); else self.sweep(); }
+      });
+      if (!this.ro) navigator.serviceWorker.ready.then(function (r) { self.swReg = r; }, function () { /* 무시 */ });
+    } catch (e) { /* 무시 */ }
   };
   U.Outbox.prototype.fail = function (item, err) {
     var self = this;
@@ -1039,6 +1207,8 @@
       // 화면은 '보낼 예정'으로 — T119: 앞 줄이 막혀 있어도 뒤에 쌓인 제출까지 모두 바로 '저장함'으로 (화면이 '보내는 중…'에 멈추지 않게)
       self.mem.forEach(function (it) { if (it.resolve) { it.resolve({ queued: true }); it.resolve = null; it.reject = null; } });
       self.wait = Math.min(self.wait * 2, 60000); self.next = Date.now() + self.wait;
+      // 12/18 화면이 안 보이는 동안 실패했거나 인터넷이 끊겨 있으면 Background Sync 에 맡김(되는 브라우저만). 그 밖에는 보이는 화면이 다시 보내고, 화면을 떠날 때 맡김 (서로 부르며 맴돌지 않게)
+      if (document.hidden || navigator.onLine === false) self.bgReg();
       setTimeout(function () { if (!document.hidden) self.flush(); }, self.wait);
     })();
   };

@@ -11,7 +11,7 @@ var CFG = { key: null, api: null };
  *  - 한 화면(열기 한 번)이 부르는 파일은 그 열기 때의 묶음에서만 꺼냄(열다가 묶음이 바뀌어도 섞이지 않음).
  *  - 판 이름(VER)이 바뀌면 새 서비스 워커가 새 묶음을 받고 옛 판 캐시를 지움 → 다음 열기에 새 파일.
  * 되돌리기 = 이 파일을 12/07 앞 판(인터넷 먼저 · 8초 뒤 저장본)으로 되돌리고 판 이름을 한 칸 더 올림 */
-var VER = 'kwd-shell-v108', META = 'kwd-meta', SHELL_FILES = ['student.html', 'me.html', 'unit-meta.js', 'prefs/ui.json', 'app.css', 'kwd-tokens.css', 'student-v2.css', 'config.js', 'hangul.js', 'pron.js', 'ui.js', 'ui-draw.js', 'student.js', 'student-task.js', 'student-v1.js', 'student-v2.js', 'student-v2-task.js', 'student-v2-more.js', 'student-boot.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var VER = 'kwd-shell-v109', META = 'kwd-meta', SHELL_FILES = ['student.html', 'me.html', 'unit-meta.js', 'prefs/ui.json', 'app.css', 'kwd-tokens.css', 'student-v2.css', 'config.js', 'hangul.js', 'pron.js', 'ui.js', 'ui-draw.js', 'student.js', 'student-task.js', 'student-v1.js', 'student-v2.js', 'student-v2-task.js', 'student-v2-more.js', 'student-boot.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 var SCOPE = new URL('./', self.location).pathname, CHECK_GAP = 10000, lastCheck = 0, checking = null, pins = {};
 function metaKey(n) { return 'meta/' + VER + '/' + n; }
 function metaGet(n) { return caches.open(META).then(function (c) { return c.match(metaKey(n)); }).then(function (r) { return r ? r.text() : null; }); }
@@ -125,6 +125,125 @@ self.addEventListener('fetch', function (e) {
   if (nav) e.waitUntil(got.then(function () { return refresh(); }));
 });
 self.addEventListener('message', function (e) { if (e.data && e.data.type === 'key') { CFG.key = e.data.key; CFG.api = e.data.api; } });
+/* 12/18 Background Sync: 앱을 닫아도 못 보낸 답을 보냄 (되는 브라우저만 = 안드로이드 크롬 등. 화면이 'kwd-outbox' 이름으로 맡김 — ui.js U.Outbox.bgReg).
+ * 화면이 IndexedDB 'kwd-hw-sync' 의 'plan' 에 둔 사본을 읽어 화면과 똑같은 꼴(POST · text/plain · { action, …답 })로 보내고, 서버가 받은 답은 'done' 에 적음(화면이 줄에서 뺌).
+ *  - 보이는 학생 화면이 있으면 보내지 않고 그 화면에 맡김(화면이 바로 보냄). 미리 보기 화면이 열려 있으면 아무것도 보내지 않음.
+ *  - 화면과 같은 자물쇠(Web Locks)를 잡고 보냄: 숨은 화면이 보내는 중이면 끝날 때까지 기다린 뒤 사본을 다시 읽음 → 같은 답이 두 번 나가지 않음.
+ *  - 혼자 보내는 것은 student.step 뿐(서버가 client_id 로 한 번만 저장). 다른 것(문항 넘기기·다시 하기)·아직 사본이 없는 녹음 앞에서는 멈춤 → 순서가 바뀌지 않음.
+ *  - 서버가 거절한 답은 그대로 둠(화면이 열리면 예전처럼 처리). 망 오류·서버 바쁨 = 던져서 브라우저가 나중에 다시 부르게 함. */
+var OB_TAG = 'kwd-outbox', OB_OK = { 'student.step': 1 }, OB_BUDGET = 240000;
+function obOpen(name, stores) {
+  return new Promise(function (res) {
+    try {
+      var rq = indexedDB.open(name, 1);
+      rq.onupgradeneeded = function () { stores.forEach(function (n) { try { rq.result.createObjectStore(n); } catch (e) { /* 이미 있음 */ } }); };   // 화면(ui.js)이 만드는 것과 같은 칸
+      rq.onsuccess = function () { var db = rq.result; db.onversionchange = function () { try { db.close(); } catch (e) { /* 무시 */ } }; res(db); };
+      rq.onerror = function () { res(null); };
+      rq.onblocked = function () { res(null); };
+    } catch (e) { res(null); }
+  });
+}
+function obTx(db, store, mode, fn) {
+  return new Promise(function (res) {
+    try {
+      var t = db.transaction(store, mode), rq = fn(t.objectStore(store));
+      t.oncomplete = function () { res({ v: rq && rq.result }); };
+      t.onerror = function () { res(null); };
+      t.onabort = function () { res(null); };
+    } catch (e) { res(null); }
+  });
+}
+function obWindows() { return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).catch(function () { return []; }); }
+/** 열린 화면에 물어봄 → 보내면 안 되면 true (미리 보기 화면이 열려 있음 · 보이는 학생 화면이 있음 = 그 화면이 보냄).
+ *  1.5초 안에 답이 없는 화면(답 줄이 없는 화면·멈춘 화면)은 mute 에 적고 다시 묻지 않음 */
+function obBusy(mute) {
+  return obWindows().then(function (cs) {
+    return Promise.all(cs.filter(function (c) { return !mute[c.id]; }).map(function (c) {
+      return new Promise(function (res) {
+        var tm = setTimeout(function () { mute[c.id] = 1; res(null); }, 1500);
+        try {
+          var ch = new MessageChannel();
+          ch.port1.onmessage = function (e) { clearTimeout(tm); res(e.data || null); };
+          c.postMessage({ type: 'outbox-ask' }, [ch.port2]);
+        } catch (e) { clearTimeout(tm); mute[c.id] = 1; res(null); }
+      });
+    }));
+  }).then(function (rs) { return rs.some(function (r) { return r && (r.ro || r.vis); }); });
+}
+function obTell() { return obWindows().then(function (cs) { cs.forEach(function (c) { try { c.postMessage({ type: 'outbox-done' }); } catch (e) { /* 무시 */ } }); }); }
+function obLock(name, fn) {
+  var L = self.navigator && self.navigator.locks;
+  return L && L.request ? L.request(name, fn) : Promise.resolve().then(fn);
+}
+/** 한 번 보냄 → { ok: true } | { ok: false, error } · 망·HTTP 오류는 던짐. 502·503·504·546 은 0.7·2초 뒤 두 번 더 (화면의 U.call0 과 같음) */
+function obPost(api, body, ms) {
+  var send = function (n) {
+    var ctl = self.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) { /* 무시 */ } }, ms) : null;
+    var fo = { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) };
+    if (ctl) fo.signal = ctl.signal;
+    return fetch(api, fo).then(function (r) {
+      if (!r.ok && n < 2 && [502, 503, 504, 546].indexOf(r.status) >= 0) { clearTimeout(tm); return new Promise(function (ok) { setTimeout(ok, n ? 2000 : 700); }).then(function () { return send(n + 1); }); }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (j) { clearTimeout(tm); return j; }, function (e) { clearTimeout(tm); throw e; });
+  };
+  return send(0).then(function (j) { return j && j.ok ? { ok: true } : { ok: false, error: String((j && j.error) || 'error') }; });
+}
+/** 줄 하나(k): 자물쇠 안에서 사본·'done' 을 새로 읽고 차례대로 보냄 → 다시 불러야 하면 true */
+function obPlan(db, k, t0, mute) {
+  var plan = null, done = {}, keep = null, retry = false, sent = 0;
+  var load = function () {
+    return obTx(db, 'plan', 'readonly', function (st) { return st.get(k); }).then(function (r) {
+      plan = r && r.v;
+      return obTx(db, 'done', 'readonly', function (st) { return st.getAllKeys(IDBKeyRange.bound(k + '|', k + '|\uffff')); });
+    }).then(function (r) { ((r && r.v) || []).forEach(function (x) { done[String(x).slice(k.length + 1)] = 1; }); });
+  };
+  var body = function (x) {   // 보낼 몸: 사본에 있거나(글 답) kwd-hw-keep 에 있음(녹음·손글씨·줄에 못 들어간 답)
+    if (!x.ref) return Promise.resolve(x);
+    return (keep ? Promise.resolve(keep) : obOpen('kwd-hw-keep', ['q']).then(function (d) { keep = d; return d; })).then(function (d) {
+      if (!d) return { wait: 1 };
+      return obTx(d, 'q', 'readonly', function (st) { return st.get(k + '|' + x.cid); }).then(function (r) { return r ? ((r.v && r.v.item) || null) : { wait: 1 }; });
+    });
+  };
+  var step = function (i) {
+    if (!plan || !plan.api || !plan.items || i >= plan.items.length) return Promise.resolve();
+    var x = plan.items[i];
+    if (!x || x.wait || !x.cid) return Promise.resolve();   // 여기서 멈춤 (화면이 열리면 보냄)
+    if (done[x.cid]) return step(i + 1);
+    if (Date.now() - t0 > OB_BUDGET) { retry = true; return Promise.resolve(); }
+    return obBusy(mute).then(function (busy) {
+      if (busy) return;   // 학생이 앱을 다시 엶(또는 미리 보기가 열림) → 나머지는 화면이
+      return body(x).then(function (it) {
+        if (!it) return step(i + 1);   // 사본이 가리키는 답이 없음 = 화면이 이미 보내고 지움
+        if (it.wait || !it.payload || !OB_OK[it.action]) return;
+        var b = Object.assign({ action: it.action }, it.payload);
+        if (b.key && !b.tz_client && plan.tz) b.tz_client = plan.tz;
+        return obPost(plan.api, b, b.media || b.media2 ? 170000 : 60000).then(function (r) {
+          if (r.ok) return obTx(db, 'done', 'readwrite', function (st) { return st.put({ k: k, cid: x.cid, at: Date.now() }, k + '|' + x.cid); }).then(function () { sent++; return step(i + 1); });
+          if (/^server: |lock|timed out|시간/i.test(r.error)) { retry = true; return; }   // 서버가 바쁨 → 나중에 다시
+          return step(i + 1);   // 서버가 거절 → 그대로 둠 (화면이 열리면 예전처럼 처리)
+        }, function () { retry = true; });
+      });
+    });
+  };
+  return load().then(function () { return step(0); }).then(function () { if (keep) { try { keep.close(); } catch (e) { /* 무시 */ } } return { retry: retry, sent: sent }; });
+}
+function obRun() {
+  var t0 = Date.now(), mute = {};
+  return obBusy(mute).then(function (busy) {
+    if (busy) return false;
+    return obOpen('kwd-hw-sync', ['plan', 'done']).then(function (db) {
+      if (!db) return false;
+      return obTx(db, 'plan', 'readonly', function (st) { return st.getAllKeys(); }).then(function (r) {
+        var ks = ((r && r.v) || []).map(String), again = false, sent = 0;
+        return ks.reduce(function (p, k) {
+          return p.then(function () { return obLock('kwd-outbox|' + k, function () { return obPlan(db, k, t0, mute); }); }).then(function (x) { if (x && x.retry) again = true; sent += (x && x.sent) || 0; });
+        }, Promise.resolve()).then(function () { try { db.close(); } catch (e) { /* 무시 */ } return sent ? obTell() : null; }).then(function () { return again; });   // 보낸 것이 있을 때만 화면에 알림
+      });
+    });
+  }).then(function (again) { if (again) throw new Error('kwd-outbox: retry later'); });
+}
+self.addEventListener('sync', function (e) { if (e.tag === OB_TAG) e.waitUntil(obRun()); });
 self.addEventListener('push', function (e) {
   var d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Korean with Dongjae', body: e.data && e.data.text() }; }
   var key = d.k || CFG.key, api = d.api || CFG.api;
