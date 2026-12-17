@@ -1,0 +1,52 @@
+/* student-boot.js — 학생 화면을 붙임. 큰 파일(ui·student·student-v2) 다음에 실행.
+   열쇠가 없으면 머리에서 이미 그린 'Link needed' 를 다시 그리지 않음(첫 페인트가 이 파일을 기다리지 않게). */
+(function () {
+  'use strict';
+  var previewPage = /\/student2\.html$/.test(location.pathname);
+  var k = UI.qs('k');
+  var KEEP = 60 * 864e5, saved = UI.store.get('hw_student_key', null);
+  if (!previewPage) {
+    if (saved && (typeof saved !== 'object' || !saved.k || Date.now() - (saved.at || 0) > KEEP)) { UI.store.set('hw_student_key', null); saved = null; }
+    if (!k && !UI.PREVIEW && saved) k = saved.k;
+    if (k && !UI.PREVIEW) UI.store.set('hw_student_key', { k: k, at: Date.now() });
+    UI.keepKey && UI.keepKey(k);
+  }
+  if (!k) {
+    var host = document.querySelector('[data-act="no-key"]');
+    if (!host) {
+      document.getElementById('app').innerHTML = '<div class="wrap"><div class="state" role="alert" data-act="no-key"><div class="state-ic" aria-hidden="true">!</div><h2>Link needed</h2><p class="small">Please open the link Dongjae sent you. 선생님이 보낸 링크로 열어 주세요.</p></div></div>';
+      host = document.querySelector('[data-act="no-key"]');
+    }
+    if (!previewPage) {
+      var form = host.querySelector('[data-act="key-paste"]');
+      if (form && UI.bindKeyPaste) UI.bindKeyPaste(form, 'student.html');
+      else if (UI.keyPasteBox && !UI.PREVIEW) host.appendChild(UI.keyPasteBox('student.html', 'btn primary'));
+    }
+    return;
+  }
+  if (UI.PREVIEW) {
+    var bar = document.createElement('div'); bar.className = 'preview-bar'; bar.setAttribute('data-act', 'preview-bar'); bar.setAttribute('role', 'status');
+    bar.innerHTML = previewPage ? '선생님 미리 보기 — 학생이 보는 화면이에요. 눌러도 저장되지 않아요.' : '<b>선생님 미리보기 — 저장 안 됨</b><span>Teacher preview · nothing is saved</span>';
+    document.body.insertBefore(bar, document.body.firstChild);
+    if (!previewPage) document.documentElement.style.setProperty('--pvh', bar.offsetHeight + 'px');
+  }
+  function mountNow() { StudentApp.mount(document.getElementById('app'), { key: k }); }
+  if (window.HW_V2) mountNow();
+  else {
+    var sv1 = document.createElement('script');
+    sv1.src = 'student-v1.js?v=' + (window.HW_ASSET || '');
+    sv1.onload = mountNow;
+    sv1.onerror = mountNow;
+    document.head.appendChild(sv1);
+  }
+  if (!previewPage && !UI.PREVIEW && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(function (r) { (r.active || r.waiting || r.installing) && (r.active || r.installing).postMessage && navigator.serviceWorker.ready.then(function (x) { x.active.postMessage({ type: 'key', key: k, api: HW_CONFIG.API_URL }); }); }).catch(function () {});
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      var jobs = [];
+      if (UI.needScript) jobs.push(UI.needScript('pron.js'));
+      if (UI.needTask) jobs.push(UI.needTask().catch(function () {}));
+      if (UI.needMore) UI.needMore().catch(function () {});
+      Promise.all(jobs).then(function () { try { if (window.KWD_APP && UI.romanWatch) UI.romanWatch(window.KWD_APP.root); } catch (e) { /* 로마자는 화면을 막지 않음 */ } });
+    }, 600);
+  });
+})();
