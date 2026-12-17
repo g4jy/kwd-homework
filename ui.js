@@ -625,6 +625,49 @@
   U.LOST_MAX = 300;
   U.REVIVE_MAX = 20;
   U.LOST_KV = 2;   // 간직 줄 형식 판 (옛 12/04 줄 = kv 없음 → 처음 열 때 대상에 넣음)
+  /* 12/18 녹음·손글씨가 든 답은 IndexedDB 에도 둠. 전: 답 줄(hw2_outbox_*)이 localStorage(약 5MB)에만 있어 녹음 하나가 0.8MB 씩 썼고,
+   * 칸이 차면 녹음을 뺀 줄로 덮어써 앞서 저장된 녹음까지 지웠음(대기열이 모두 녹음이면 [] 을 씀).
+   * DB 'kwd-hw-keep' · 칸 'q' · 이름 '<줄 이름>|<client_id>' → { k 줄 이름, cid, at, item: { action, payload(소리·사진 그대로), at } }
+   * localStorage 의 이름·꼴은 그대로(더하기만): 옛 줄에 통째로 든 녹음은 열 때 여기로 옮기고, 옮긴 것이 확인된 답만 줄에서 뺌.
+   * IndexedDB 를 못 쓰는 기기(열기 실패·사생활 보호 창)는 던지지 않고 false/null → 전처럼 localStorage 만 씀 */
+  U.keep = (function () {
+    var dbp = null;
+    function open() {
+      if (dbp) return dbp;
+      dbp = new Promise(function (res) {
+        try {
+          if (!window.indexedDB) return res(null);
+          var rq = window.indexedDB.open('kwd-hw-keep', 1);
+          rq.onupgradeneeded = function () { try { rq.result.createObjectStore('q'); } catch (e) { /* 이미 있음 */ } };
+          rq.onsuccess = function () { var db = rq.result; db.onversionchange = function () { try { db.close(); } catch (e) { /* 무시 */ } dbp = null; }; db.onclose = function () { dbp = null; }; res(db); };
+          rq.onerror = function () { res(null); };
+          rq.onblocked = function () { res(null); };
+          setTimeout(function () { res(null); }, 4000);   // 열기가 끝나지 않는 기기(옛 iOS)에서 답 줄이 기다리지 않게
+        } catch (e) { res(null); }
+      }).then(function (db) { if (!db) dbp = null; return db; });
+      return dbp;
+    }
+    function tx(mode, fn) {
+      return open().then(function (db) {
+        if (!db) return null;
+        return new Promise(function (res) {
+          try {
+            var t = db.transaction('q', mode), rq = fn(t.objectStore('q'));
+            t.oncomplete = function () { res({ v: rq && rq.result }); };   // 쓰기는 거래가 끝나야(디스크에 감) 된 것으로 봄
+            t.onerror = function () { res(null); };
+            t.onabort = function () { res(null); };
+          } catch (e) { res(null); }
+        });
+      }).catch(function () { return null; });
+    }
+    return {
+      put: function (k, cid, rec) { return tx('readwrite', function (st) { return st.put(rec, k + '|' + cid); }).then(function (r) { return !!r; }); },
+      del: function (k, cid) { return tx('readwrite', function (st) { return st.delete(k + '|' + cid); }).then(function (r) { return !!r; }); },
+      /** 이 줄의 것 모두. 못 읽으면 null (빈 것 [] 과 다름) */
+      all: function (k) { return tx('readonly', function (st) { return st.getAll(window.IDBKeyRange.bound(k + '|', k + '|\uffff')); }).then(function (r) { return r ? (r.v || []) : null; }); }
+    };
+  })();
+  U.hasMedia = function (it) { var p = it && it.payload; return !!(p && (p.media || p.media2)); };
   /* 12/17 선생님 미리 보기(#preview)를 학생 기기에서 열면 못 보낸 답이 지워졌음: 15초 타이머·온라인·화면 복귀가 미리 보기에서도 보내기를 불렀고,
    * '미리 보기 — 저장 안 함' 거절을 서버 거절로 보고 줄에서 뺀 뒤 실패 줄에도 안 남김.
    * → 미리 보기의 Outbox 는 이 기기의 답 줄(hw2_outbox_* 전부)을 읽지도 쓰지도 않고, 타이머·보내기도 없음(this.ro). 답 줄은 다음에 학생 화면으로 열 때 그대로 나감 */
@@ -633,8 +676,10 @@
     this.ro = !!U.PREVIEW;
     this.lostKey = this.key + '_unsaved'; this.metaKey = this.lostKey + '_meta'; this.failKey = this.key + '_failed';
     this.ver = null; this.next = 0;
+    this.kept = {}; this.keeping = {}; this.keepFail = {}; this.lsItems = [];   // 12/18 IndexedDB 에 든 답(client_id) · 넣는 중 · 못 넣음 · 지금 localStorage 줄에 든 답
     if (this.ro) { this.mem = []; this.lost = []; this.failed = []; this.meta = {}; return; }
     this.mem = U.store.get(this.key, []);
+    this.lsItems = this.mem.slice();
     // 12/04 저장 못 한 답(서버가 영영 받지 않음): 지우지 않고 이 폰에 남김 (빨간 띠 없이, 학생이 볼 수 있게)
     this.lostKey = this.key + '_unsaved'; this.lost = (U.store.get(this.lostKey, []) || []).filter(function (it) { return it && it.payload; });
     // 12/07 옛 형식(kv 없음, 7일 지난 것 포함)을 다시 보내기 대상으로 옮김 · 같은 client_id 는 하나만 (서버도 client_id 로 한 번만 씀)
@@ -679,6 +724,7 @@
     }, 15000);
     // T146zx 아직 못 보낸 답이 있으면 탭 닫기 전에 한 번 묻기(데스크톱 브라우저만 보임 — 답은 이 기기에 남아 다음에 열면 이어서 보냄)
     window.addEventListener('beforeunload', function (e) { if (self.mem.length && !self.ro) { e.preventDefault(); e.returnValue = ''; } });
+    this.hydrate();   // 12/18 IndexedDB 에 간직한 녹음·손글씨 답을 줄에 붙임 (끝나면 보냄)
   };
   /** T146zx 보내기 상태 하나: saving(보내는 중) · retry(다시 보내는 중, 1~2번 실패) · stuck(3번 넘게 실패 — 답은 이 폰에) · failed(서버가 안 받음) · saved(모두 저장) */
   U.Outbox.prototype.state = function () {
@@ -705,13 +751,70 @@
     // T146zp 폰 저장 공간이 차면 답 줄이 저장되지 않아 앱을 닫으면 사라졌음 → 다시 받을 수 있는 화면 저장본부터 비우고 다시
     // 12/07 진척 저장본(hw_prog_) 먼저 → 그래도 모자라면 과제 화면 저장본(hw_day_*). 답 줄은 마지막까지 지킴
     if (this.ro) return this.emit();   // 12/17 미리 보기: 답 줄을 쓰지 않음
-    var self = this, ok = U.store.set(this.key, this.mem);
-    if (!ok) ok = U.freeStore(function () { return U.store.set(self.key, self.mem); });
-    if (!ok) ok = U.store.set(this.key, this.mem.filter(function (m) { return !m.payload.media; }));
+    // 12/18 IndexedDB 에 든 것이 확인된 답(kept: 녹음·손글씨 답, 그리고 줄에 못 들어간 글 답)은 localStorage 줄에 넣지 않음(칸을 안 씀). 아직 확인 전이면 전처럼 줄에도 넣어 봄.
+    //  칸이 모자라면: ① 지금 IndexedDB 로 넣는 중인 새 녹음만 빼고 ② 화면 저장본을 비우고 전부 ③ 줄에 들어간 적 없는 새 녹음만 빼고.
+    //  어느 것도 안 되면 줄을 덮어쓰지 않음 — 이미 줄에 있던 답은 어떤 경우에도 빼지 않음 (전: 녹음을 모두 뺀 줄로 덮어써 앞서 저장된 녹음까지 지움)
+    var self = this, prev = this.lsItems || [];
+    var cidOf = function (it) { return (it && it.payload && it.payload.client_id) || ''; };
+    var was = function (it) { return prev.indexOf(it) >= 0; };
+    var inIdb = function (it) { var c = cidOf(it); return !!(c && self.kept[c]); };
+    var moving = function (it) { var c = cidOf(it); return U.hasMedia(it) && !was(it) && !!(c && self.keeping[c]); };
+    var put = function (arr) { if (!U.store.set(self.key, arr)) return false; self.lsItems = arr.slice(); return true; };
+    var ls = this.mem.filter(function (it) { return !inIdb(it); });
+    var ok = put(ls);
+    if (!ok && ls.some(moving)) ok = put(ls.filter(function (it) { return !moving(it); }));
+    if (!ok) ok = U.freeStore(function () { return put(ls); });
+    if (!ok) ok = put(ls.filter(function (it) { return !U.hasMedia(it) || was(it); }));
     U.store.set(this.failKey, this.failed);
     this.saveLost();
-    if (!ok && !this._storeWarned && this.mem[0]) { this._storeWarned = 1; U.clientLog(this.mem[0].payload.key, 'store_fail', { n: this.mem.length }); }
+    // IndexedDB 에 든 답 가운데 보낼 줄·실패 줄 어디에도 없는 것(보냄·서버에 이미 있음·'저장 못 한 답'으로 옮김)은 지움
+    var live = {};
+    this.mem.concat(this.failed).forEach(function (it) { var c = cidOf(it); if (c) live[c] = 1; });
+    Object.keys(this.kept).forEach(function (c) { if (!live[c]) { delete self.kept[c]; U.keep.del(self.key, c); } });
+    // 이 기기 어디에도 못 둔 답(줄에도 IndexedDB 에도 없음, 넣는 중 아님) → 서버 기록 한 번
+    var held = this.lsItems || [];
+    var bare = this.mem.filter(function (it) { var c = cidOf(it); return held.indexOf(it) < 0 && !inIdb(it) && !(c && self.keeping[c]); });
+    bare.forEach(function (it) { self.keepItem(it, true); });   // 줄에 못 들어간 글 답도 IndexedDB 에 (끝나면 save 가 다시 불림)
+    bare = bare.filter(function (it) { var c = cidOf(it); return !(c && self.keeping[c]); });
+    if (bare.length && !this._storeWarned) { this._storeWarned = 1; U.clientLog(bare[0].payload.key, 'store_fail', { n: bare.length, err: 'not kept ' + bare.length + ' of ' + this.mem.length + (this.idbOff ? ' · no idb' : '') }); }
     this.emit();
+  };
+  /** 12/18 녹음·손글씨가 든 답을 IndexedDB 에 넣음(any = 글 답도: localStorage 줄에 못 들어갔을 때). 다 들어간 것이 확인되면(kept) 다음 save 가 localStorage 줄에서 뺌. 못 넣으면 줄에 그대로 둠 */
+  U.Outbox.prototype.keepItem = function (item, any) {
+    var self = this, p = (item && item.payload) || {}, c = p.client_id;
+    if (this.ro || !c || (!any && !U.hasMedia(item)) || this.kept[c] || this.keeping[c] || this.keepFail[c]) return;
+    this.keeping[c] = 1;
+    U.keep.put(this.key, c, { k: this.key, cid: c, at: item.at || Date.now(), item: { action: item.action, payload: p, at: item.at || null } }).then(function (ok) {
+      delete self.keeping[c];
+      if (ok) self.kept[c] = 1; else self.keepFail[c] = 1;
+      self.save();
+    });
+  };
+  /** 12/18 열 때 한 번: IndexedDB 에 간직한 답을 보낼 줄에 붙이고(localStorage 줄에 못 들어간 녹음 포함), 옛 줄에 통째로 든 녹음을 IndexedDB 로 옮김.
+   *  같은 client_id 가 줄·실패 줄에 이미 있으면 다시 넣지 않음. 보낸 뒤 지우기 전에 닫혀 남은 것은 다시 나가도 서버가 client_id 로 한 번만 받음 */
+  U.Outbox.prototype.hydrate = function () {
+    var self = this;
+    if (this.ro) return Promise.resolve();
+    var cidOf = function (it) { return (it && it.payload && it.payload.client_id) || ''; };
+    return U.keep.all(this.key).then(function (recs) {
+      if (!recs) self.idbOff = 1;
+      var here = {}, gone = {}, add = [];
+      self.mem.concat(self.failed).forEach(function (it) { var c = cidOf(it); if (c) here[c] = 1; });
+      self.lost.forEach(function (it) { var c = cidOf(it); if (c) gone[c] = 1; });
+      (recs || []).forEach(function (r) {
+        var it = r && r.item, c = r && r.cid;
+        if (!c || !it || !it.payload || !it.action) return;
+        if (here[c]) { self.kept[c] = 1; return; }            // 줄에도 있음 → 다음 save 가 줄에서 뺌
+        if (gone[c]) { U.keep.del(self.key, c); return; }     // 이미 '저장 못 한 답'으로 옮겨진 것
+        here[c] = 1; self.kept[c] = 1;
+        add.push({ action: it.action, payload: it.payload, tries: 0, at: it.at || r.at || Date.now() });
+      });
+      if (add.length) self.mem = self.mem.concat(add).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+      self.mem.forEach(function (it) { self.keepItem(it); });
+      self.hydrated = 1;
+      if (add.length || Object.keys(self.kept).length) self.save();
+      self.flush();
+    });
   };
   /** 12/07 간직 줄 쓰기: 한도(U.LOST_MAX)를 넘거나 공간이 없으면 ① 소리·사진을 빼고 글만(12/04) ② 그래도 안 되면 가장 오래된 것부터 뺌.
    *  뺀 것은 조용히 버리지 않음: 수를 폰(meta.dropped)과 서버 기록('unsaved_drop', 쓴 글 앞부분)에 남김 */
@@ -868,7 +971,7 @@
     if (this.ro) { var pe = new Error('미리 보기 — 저장 안 함'); pe.server = true; pe.preview = true; return Promise.reject(pe); }
     payload.client_id = payload.client_id || U.cid();
     var item = { action: action, payload: payload, tries: 0, at: Date.now() };
-    this.mem.push(item); this.save();
+    this.mem.push(item); this.keepItem(item); this.save();   // 12/18 녹음·손글씨는 IndexedDB 에도
     return new Promise(function (resolve, reject) { item.resolve = resolve; item.reject = reject; self.flush(); });
   };
   /* T146zb 소리·사진 없는 제출이 줄에 여럿이면 한 번에 (student.steps, 최대 20개) — 서버 한 번 여는 데 2~5초라 카드 10장이 50초 → 한 번 */
