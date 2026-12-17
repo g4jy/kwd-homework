@@ -239,7 +239,7 @@
     // 알림·이메일의 'Too busy today 😭' 링크(&busy=1) — 한 번 누른 것으로 끝 (화면에서 되돌리기 가능)
     if (U.qs('busy') === '1' && !self.busyDone) {
       self.busyDone = true;
-      try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])busy=1&?/, '$1').replace(/[?&]$/, '')); } catch (e) { /* 무시 */ }
+      try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])busy=1&?/, '$1').replace(/[?&]$/, '') + location.hash); } catch (e) { /* 무시 */ }
       if (!d.day.skipped_at && d.day.ratio < 0.999) self.skip(false);
     }
   };
