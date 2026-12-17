@@ -1116,11 +1116,15 @@
     });
   })();
   /* T125b 두 번 클릭 막기(선생님 11/10: 마우스가 두 번 눌리면 바로 넘어감). 학생 화면(html.sx)의 넘기기·답 정하기 단추(.btn·.opt)는
-     눌린 뒤 0.5초 다시 안 눌림 + 그 0.5초 사이 새로 그려진 단추도 그려진 뒤 0.5초 무시(앞 누름이 1.5초 안일 때만 — 저절로 다시 그린 화면은 안 막음).
-     Enter → .click() 도 같은 길. 녹음·자판·소리·속도·힌트 단추는 빼고 막음 */
+     눌린 뒤 0.5초 다시 안 눌림. Enter → .click() 도 같은 길. 녹음·자판·소리·속도·힌트 단추는 빼고 막음.
+     12/18 막는 것은 '같은 단추'뿐 (전: 0.5초 동안 모든 단추 → 보기를 고르고 0.3초 뒤 [Check] 가 무시되어 답이 안 나감).
+       같은 단추 = ① 같은 단추 그대로, 또는 ② 방금 누른 단추가 있던 자리(누른 때의 네모 안)를 누름
+       — 두 번 누름의 둘째는 그사이 같은 자리에 새로 그려진 단추([Next] → 다음 카드의 단추)에 떨어지므로 자리로도 봄.
+       그 자리에 새로 그려진 단추는 그려진 뒤 0.5초도 무시(앞 누름이 1.5초 안일 때만 — 느린 폰에서 한 번 더 누른 것. 저절로 다시 그린 화면은 안 막음).
+     자리가 없는 누름(Enter 키 · .click())은 앞 누름도 그런 것이면 전처럼 0.5초 막음 */
   U.TAP_GAP = 500;
   (function () {
-    var last = 0, born = typeof WeakMap === 'function' ? new WeakMap() : null;
+    var last = 0, lastBtn = null, lastBox = null, lastKey = false, born = typeof WeakMap === 'function' ? new WeakMap() : null;
     var SKIP = /^(rec|stop|rerec|say|hint|kb-|roman|play|speed|rate|pause|sound|audio|mic)/;
     function guarded(b) {
       if (!b || !document.documentElement.classList.contains('sx')) return false;
@@ -1136,9 +1140,11 @@
     document.addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('button.btn, button.opt, a.btn') : null;
       if (!guarded(b)) return;
-      var now = Date.now(), bt = bornAt(b);
-      if (now - last < U.TAP_GAP || (bt && now - bt < U.TAP_GAP)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-      last = now;
+      var now = Date.now(), bt = bornAt(b), key = !e.detail && !e.clientX && !e.clientY;   // 자리 없는 누름
+      var place = key ? lastKey : !!lastBox && e.clientX >= lastBox.left && e.clientX <= lastBox.right && e.clientY >= lastBox.top && e.clientY <= lastBox.bottom;
+      if ((now - last < U.TAP_GAP && (b === lastBtn || place)) || (place && b !== lastBtn && bt && now - bt < U.TAP_GAP)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      last = now; lastBtn = b; lastKey = key;
+      try { lastBox = key ? null : b.getBoundingClientRect(); } catch (er) { lastBox = null; }
     }, true);
   })();
   U.asset = function (src) {
