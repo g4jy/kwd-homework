@@ -2,7 +2,8 @@
    Prints medians. Not a pass/fail test. Fake key, local mock server only (config.js is served with the API address swapped to this server).
    node tests/measure-task-open.mjs [repo root] [runs] [scenario name part]
    Network: the server itself limits all responses together to 1.6 Mbit/s and adds 150 ms per request (so service-worker downloads are limited too).
-   CPU: 4x slowdown. Mock API answers after 2 s. */
+   CPU: 4x slowdown. Mock API answers after 2 s.
+   Another network: MBIT=10 LAT_MS=50 node tests/measure-task-open.mjs … (the first line of the output says which) */
 import http from 'http'; import fs from 'fs'; import path from 'path'; import zlib from 'zlib'; import crypto from 'crypto';
 import { fileURLToPath } from 'url'; import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -15,7 +16,7 @@ const { chromium } = loadPw();
 const CHROME = process.env.CHROME || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
 const ROOT = path.resolve(process.argv[2] || path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const RUNS = Number(process.argv[3] || 5), ONLY = process.argv[4] || '';
-const KEY = 'k-test-open', BPS = 1.6 * 1024 * 1024 / 8, LAT = 150, API_MS = 2000;
+const KEY = 'k-test-open', BPS = Number(process.env.MBIT || 1.6) * 1024 * 1024 / 8, LAT = Number(process.env.LAT_MS || 150), API_MS = 2000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let ORIGIN = '', slow = false, log = [];
 /* shared bandwidth: every 10 ms the active responses split BPS/100 bytes */
@@ -126,7 +127,7 @@ const SCEN = [
   ['repeat visit, no service worker', async () => warmed(false)],
   ['repeat visit (service worker)', async () => warmed(true)]
 ];
-console.log('root ' + ROOT + ' · runs ' + RUNS + ' · seconds, median · tap = how long after the list was painted the [Start] button is tapped');
+console.log('root ' + ROOT + ' · runs ' + RUNS + ' · ' + (BPS * 8 / 1048576) + ' Mbit/s + ' + LAT + ' ms per request · seconds, median · tap = how long after the list was painted the [Start] button is tapped');
 try {
   for (const [name, make] of SCEN) {
     if (ONLY && name.indexOf(ONLY) < 0) continue;
