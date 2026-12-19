@@ -17,7 +17,7 @@ const WRITES = new Set(['student.open', 'student.notif', 'student.step', 'studen
 const reads = [];
 const writes = [];
 const google = [];
-let swVer = 'v109';
+let swVer = 'v110';
 
 function todayPayload(word) {
   return {
@@ -112,7 +112,7 @@ const server = http.createServer((req, res) => {
     if (err) { res.writeHead(404); res.end('missing ' + rel); return; }
     let text = null;
     if (path.basename(file) === 'config.js') text = buf.toString('utf8').replace(/https:\/\/script\.google\.com[^'"]+/g, ORIGIN + '/mock');
-    if (path.basename(file) === 'sw.js' && swVer === 'v102') text = buf.toString('utf8').replace(/kwd-shell-v109/g, 'kwd-shell-v102');
+    if (path.basename(file) === 'sw.js' && swVer === 'v102') text = buf.toString('utf8').replace(/kwd-shell-v110/g, 'kwd-shell-v102');
     const body = text ? Buffer.from(text) : buf;
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(body);
@@ -363,7 +363,7 @@ try {
       localStorage.setItem(outKey, JSON.stringify([{ action: 'student.step', payload: { client_id: 'cid-keep-1', answer: { text: 'unsent' } }, tries: 0 }]));
       localStorage.setItem(ckKey, JSON.stringify({ step: 're', i: 1, reIdx: ['w1'], reAt: 0, reOrd: { w1: [1, 0, 2, 3] }, cards: [], gram: [] }));
     }, { outKey, ckKey });
-    swVer = 'v109';
+    swVer = 'v110';
     await s.page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration();
       await reg.update();
@@ -379,7 +379,7 @@ try {
       const rs = await caches.keys();
       return rs.filter((n) => n.indexOf('kwd-shell-') === 0);
     });
-    report('sw update keeps unsent answer and check', kept.out && kept.out.indexOf('cid-keep-1') >= 0 && kept.ck && kept.ck.indexOf('reOrd') >= 0 && ver.some((n) => n.indexOf('kwd-shell-v109.') === 0), 'caches=' + ver.join(',') + ' google=' + google.length);
+    report('sw update keeps unsent answer and check', kept.out && kept.out.indexOf('cid-keep-1') >= 0 && kept.ck && kept.ck.indexOf('reOrd') >= 0 && ver.some((n) => n.indexOf('kwd-shell-v110.') === 0), 'caches=' + ver.join(',') + ' google=' + google.length);
     await s.context.close();
   }
 

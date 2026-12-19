@@ -160,8 +160,10 @@
         return g && g.then ? g.then(fin) : fin();   // T117 지난 세트(student.history) 실패도 아래 오류 화면으로 (전엔 빈 칸이 끝없이 남음)
       });
     };
-    var p = drew && !n && !tk && !mk ? U.call('student.ver', { key: this.key }, true).then(function (r) {
+    var verOff = Date.now() - (U.store.get('hw_ver_off', 0) || 0) < 12 * 3600e3;   // 12/19 서버가 판 번호를 못 주는 동안(v 없음)은 student.ver 를 건너뛰고 바로 student.today (왕복 한 번 줄임, 12시간 뒤 다시 물어봄)
+    var p = drew && !n && !tk && !mk && !verOff ? U.call('student.ver', { key: this.key }, true).then(function (r) {
       if ((self._gen || 0) !== gen) return;
+      if (r && !r.v) U.store.set('hw_ver_off', Date.now());
       if (r && r.v && r.v === c.v) { if (window.KWD_PERF) window.KWD_PERF.ver_same = true; self._verSeen = r.v; self._verOk = r.orphan_ok; return self.afterServer(c.d, true); }
       return full();
     }, function () { return full(); }) : full();
