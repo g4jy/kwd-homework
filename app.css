@@ -727,7 +727,7 @@ body.pad-big-on { overflow: hidden; }
 .sx .sheet.bottom h2, .sx .sheet.bottom p { margin: 0; }
 .sx .sheet.bottom .actions { flex-direction: column; align-items: stretch; gap: 8px; margin-top: 8px; }
 .sx .sheet.cam { background: #000; }
-.sx .toast { top: calc(64px + env(safe-area-inset-top, 0px)); bottom: auto; background: var(--accent); color: var(--accent-ink); border-radius: var(--r); padding: 16px 16px; font-size: var(--fs-s); text-align: center; width: max-content; max-width: min(440px, calc(100% - 40px)); }
+.sx .toast { top: calc(64px + env(safe-area-inset-top, 0px)); bottom: auto; background: var(--accent); color: var(--accent-ink); border-radius: var(--r); padding: 16px 16px; font-size: var(--fs-s); text-align: center; width: max-content; max-width: min(440px, calc(100% - 32px)); }
 .sx .toast .linkbtn { color: inherit; font-size: var(--fs-s); }
 
 /* 상태 화면: 불러오는 중 · 오류 · 빈 날 (한 줄 설명 + 버튼 하나) */

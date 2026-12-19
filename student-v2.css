@@ -373,7 +373,7 @@ html.sx.v2[data-theme="dark"] { --line-ui: #6F7A85; }
 .sx.v2 .notes2 { margin: 0 0 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); text-align: left; }
 .sx.v2 .notes2 summary { min-height: 48px; display: flex; align-items: center; padding: 0 16px; font-size: var(--fs-m); font-weight: 600; cursor: pointer; }
 .sx.v2 .notes2 .notes-sub { font-weight: 400; font-size: var(--fs-xs); color: var(--ink-2); }
-.sx.v2 .notes-ta { display: block; box-sizing: border-box; width: calc(100% - 24px); margin: 0 16px 16px; min-height: 96px; font: inherit; font-size: var(--fs-m); padding: 8px 16px; border: 1px solid var(--line-ui); border-radius: var(--r); background: var(--bg); color: var(--ink); resize: vertical; }
+.sx.v2 .notes-ta { display: block; box-sizing: border-box; width: calc(100% - 32px); margin: 0 16px 16px; min-height: 96px; font: inherit; font-size: var(--fs-m); padding: 8px 16px; border: 1px solid var(--line-ui); border-radius: var(--r); background: var(--bg); color: var(--ink); resize: vertical; }
 /* T094 글자 수 모양 = 카드 가운데, 답 칸 위 */
 .sx.v2 .ko-shape { justify-content: center; width: 100%; margin: 4px 0 4px; }
 .sx.v2 .step-b .ko-shape { justify-content: flex-start; }
