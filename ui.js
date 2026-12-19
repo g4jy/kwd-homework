@@ -236,6 +236,7 @@
     var lim = U.callLimit(action), ctl = null;
     var send = function (n) {
       var fo = { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) };
+      if (/^student\.steps?$/.test(action) && !body.media && !body.media2 && fo.body.length < 15000) fo.keepalive = true;   // 12/19 글 답은 화면을 닫아도 끝까지 보냄(작은 요청만 · 줄은 한 번에 하나)
       if (lim && window.AbortController) { ctl = new AbortController(); fo.signal = ctl.signal; }
       return fetch(window.HW_CONFIG.API_URL, fo)
         .then(function (r) {
@@ -249,7 +250,9 @@
       send0Done(run, tm, ok, no);
     });
     return run
-      .then(function (j) { if (!j.ok) { var err = new Error(j.error || 'error'); err.server = true; throw err; } return j.data; });
+      .then(function (j) {
+        if (!j || typeof j.ok !== 'boolean') throw new NetError('bad response');   // 12/19 중간 서버의 오류 글이 200 으로 온 것 = 서버 거절이 아님 → 답을 줄에 두고 다시 보냄
+        if (!j.ok) { var err = new Error(j.error || 'error'); err.server = true; throw err; } return j.data; });
   };
   /* T146q (선생님 A4) 활동 시간 = 화면이 보이고(visibilitychange) 마지막 손길(누름·입력·스크롤)이 2분 안인 동안만 5초씩 셈 [기본안].
      종이/손글씨 단계(hand · ko_answer)는 폰을 건드리지 않고 공책에 쓰는 시간을 반영해 8분(480s)까지 유지.

@@ -187,7 +187,9 @@ function obPost(api, body, ms) {
       return r.json();
     }).then(function (j) { clearTimeout(tm); return j; }, function (e) { clearTimeout(tm); throw e; });
   };
-  return send(0).then(function (j) { return j && j.ok ? { ok: true } : { ok: false, error: String((j && j.error) || 'error') }; });
+  return send(0).then(function (j) {
+    if (!j || typeof j.ok !== 'boolean') throw new Error('bad response');   // 12/19 화면의 U.call0 과 같음: 200 으로 온 오류 글은 거절이 아니라 다시 보낼 것
+    return j.ok ? { ok: true } : { ok: false, error: String(j.error || 'error') }; });
 }
 /** 줄 하나(k): 자물쇠 안에서 사본·'done' 을 새로 읽고 차례대로 보냄 → 다시 불러야 하면 true */
 function obPlan(db, k, t0, mute) {
