@@ -1,0 +1,100 @@
+# 학생·선생님 화면 내보내기: 화면 코드에서 주석·빈칸을 빼고 올림 (받는 양 약 3분의 1 줄어듦. 저장소 파일은 그대로).
+# 공개 저장소면 Actions 무료(분 제한 없음).
+#
+# 켜는 법(한 번): Settings → Pages → Build and deployment → Source 를 "GitHub Actions" 로.
+#   그 전에는 이 워크플로가 만들어 보기만 하고 올리지 않음(전처럼 main 가지가 그대로 나감).
+# 되돌리는 법: 같은 곳에서 Source 를 "Deploy from a branch"(main, / root) 로. 저장소 파일은 바뀐 것이 없어 그대로 나감.
+name: pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+# 같은 가지의 실행은 차례대로(늦게 올린 것이 마지막에 나가게). 기다리는 것이 여럿이면 가장 새것만 남음
+concurrency: { group: "pages-${{ github.ref }}", cancel-in-progress: false }
+jobs:
+  # PR·main 공통: 만들어 보고, 뺀 파일이 원본과 같은 프로그램인지 대조
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      mode: ${{ steps.mode.outputs.type }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: 만들기 (주석·빈칸 빼기 + 원본과 대조)
+        id: shrink
+        continue-on-error: true
+        run: |
+          cd tools && npm ci --no-audit --no-fund && cd ..
+          set -o pipefail
+          node tools/build-site.mjs _site --check | tee build.txt
+      - name: 크기 요약
+        if: always()
+        run: |
+          { echo '```'; cat build.txt 2>/dev/null || echo '(no output)'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: PR 에서는 알림 (원본 그대로 나간 파일이 있거나 도구가 실패)
+        if: github.event_name == 'pull_request' && steps.shrink.outcome != 'success'
+        run: |
+          echo "::error::tools/build-site.mjs 가 일부 파일을 줄이지 못했습니다. '만들기' 단계의 출력을 보세요."
+          exit 1
+      - name: main 에서는 막지 않음 — 도구가 끝까지 못 갔으면 저장소 파일 그대로 내보냄
+        if: github.event_name != 'pull_request' && steps.shrink.outcome != 'success'
+        run: |
+          if ! grep -q '^total' build.txt 2>/dev/null; then
+            rm -rf _site && mkdir _site
+            git ls-files -z | grep -zv -e '^\.github/' -e '^tools/' | xargs -0 cp --parents -t _site
+            echo "::warning::줄이기 도구가 실패해 저장소 파일 그대로 내보냅니다."
+          else
+            echo "::warning::일부 파일은 줄이지 못해 원본 그대로 내보냅니다. '만들기' 단계의 출력을 보세요."
+          fi
+      - name: 빠진 파일이 없는지 확인 (하나라도 없으면 올리지 않음 — 사이트는 앞 판 그대로)
+        run: |
+          want=$(git ls-files | grep -v -e '^\.github/' -e '^tools/' | wc -l)
+          got=$(cd _site && find . -type f | wc -l)
+          echo "files: repo $want, site $got"
+          test "$want" = "$got"
+          for f in student.html ui.js student.js student-v2.js sw.js config.js app.css; do test -s "_site/$f"; done
+          cmp sw.js _site/sw.js && cmp config.js _site/config.js && cmp student.html _site/student.html
+      - name: Pages 설정 확인
+        id: mode
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          t=unknown
+          for i in 1 2 3; do
+            t=$(gh api "repos/${{ github.repository }}/pages" --jq .build_type 2>/dev/null || echo unknown)
+            [ "$t" != "unknown" ] && break
+            sleep 5
+          done
+          echo "type=$t" >> "$GITHUB_OUTPUT"
+          case "$t" in
+            workflow) echo "Pages Source: GitHub Actions → 올립니다." ;;
+            legacy) echo "::notice::Pages Source 가 'Deploy from a branch' → 이 워크플로는 올리지 않습니다. 전처럼 main 가지가 그대로 나갑니다." ;;
+            *) echo "::error::Pages 설정을 읽지 못했습니다($t). 올리지 않습니다 — 사이트는 앞 판 그대로. 다시 실행해 주세요."; exit 1 ;;
+          esac
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && steps.mode.outputs.type == 'workflow'
+        with: { path: _site }
+  # main 에 올라온 것만. Pages Source 가 "GitHub Actions" 일 때만 (아니면 건너뜀)
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.mode == 'workflow'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
