@@ -686,7 +686,7 @@
     this.open = tid; this.cur = tid; this.g = grpOf(t); this.view = 'task';
     if (t.has_teacher) { var sn = U.store.get('hw2_seen', {}); sn[this.day.dayset_id + tid] = 1; U.store.set('hw2_seen', sn); }
     var needWrite = t.steps.some(function (s) { return !s.sub && (s.kind === 'hand' || s.kind === 'ko_answer'); });
-    if (needWrite && !U.writeMode() && !U.PREVIEW) return this.askWrite(function () { self.goTask(tid); });
+    if (needWrite && !U.CLEAN && !U.writeMode() && !U.PREVIEW) return this.askWrite(function () { self.goTask(tid); });
     // T146zs 옛: dirty 면 return this.reloadDay() → 서버(11~51초)를 기다린 뒤에야 다음 문항이 열림 = 모범 답 화면 Next 멈춤. 이제 바로 그리고 새 값은 목록으로 갈 때 뒤에서
     this.render(); window.scrollTo(0, 0);
   };

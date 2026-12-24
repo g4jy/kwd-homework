@@ -22,7 +22,10 @@
   /** T086 불러오는 중 (돌아가는 원 + 한 줄) */
   U.loading = function (msg) { return U.el('div', { class: 'loading', role: 'status' }, U.el('span', { class: 'spin', 'aria-hidden': 'true' }), U.el('div', {}, msg || '불러오는 중…')); };
   /** T086 선 아이콘(이모지 대신). 글자색을 따르고 화면 읽기는 건너뜀 */
+  /** 12/24 화면 줄인 판 스위치 (config.js CLEAN). 꺼짐 = 옛 화면 그대로 */
+  U.CLEAN = !!(window.HW_CONFIG && window.HW_CONFIG.CLEAN);
   var ICONS = {
+    keyboard: 'M3 7h18v11H3zM7 11h.01M10.5 11h.01M14 11h.01M17 11h.01M8 14.5h8',
     bookmark: 'M6 3h12v18l-6-4-6 4z', cards: 'M8 4h12v14H8zM4 8v12h12', mic: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
     pen: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', chat: 'M4 5h16v11H9l-5 4z', lines: 'M4 7h16M4 12h10M4 17h13',
     book: 'M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z',
@@ -1334,7 +1337,7 @@
     });
     return m[url];
   };
-  U.taskFiles = function () { var f = ['hangul.js', 'pron.js', 'ui-draw.js', 'student-task.js']; if (window.HW_V2) f.push('student-v2-task.js'); return f; };
+  U.taskFiles = function () { var f = ['hangul.js', 'pron.js', 'ui-draw.js', 'student-task.js']; if (U.CLEAN) f.unshift('clean.js'); if (window.HW_V2) f.push('student-v2-task.js'); return f; };
   /** 12/18 문항 화면 파일을 미리 '받기만' 함 (실행은 안 함 = 첫 화면을 그리는 일을 막지 않음). → 다 받았을 때 풀리는 약속.
    *  전: 창 load + 0.6초 뒤에야 받기 시작 → 목록이 보이자마자 누르면 그때부터 받느라 느린 망에서 약 1초를 기다림.
    *  부르는 때 = 이 파일(ui.js)이 실행될 때 = 첫 화면 큰 파일이 거의 다 온 때라 첫 화면 파일과 망을 다투지 않음. 주소는 needScript 와 같아 한 번만 받음 */

@@ -408,6 +408,7 @@
       t._active = null;
       self.mergeCard(t, res.card);   // T146zs 옛: t.status = res.card.status (앞 단계의 늦은 답 'doing' 이 끝난 문항을 0/1 로 되돌림)
       if (res.day && res.day.ratio > self.day.ratio) self.day.ratio = res.day.ratio;   // 진척 막대도 줄지 않게
+      if (U.CLEAN) { if (t._idkN && finished(t)) { t._idkN = 0; t._idk = 1; self.skipTask(t, true); } if (!res.preview && !res.queued && finished(t) && t.type !== 'cards' && t.type !== 'diag' && U.sentPop) U.sentPop(); }   // 12/24 서버가 받은 뒤에만
       if (optimistic && self.open === t.task_id && !finished(t)) return;   // T146q 학생은 벌써 이 문항의 다음 단계를 하는 중 — 쓰던 것을 지우지 않게 다시 그리지 않음
       var away = self.open && self.open !== t.task_id;   // T146a 보내는 사이 다른 문항을 엶 → 그 화면(녹음·쓰던 답)은 다시 그리지 않고, 새 값은 닫을 때 받음
       if (!away && self.view === 'task' && finished(t)) self.rerenderList();
@@ -497,7 +498,7 @@
         function (e) { U.toast(U.tx('Could not save — try again later', '저장하지 못했어요. 나중에 다시 해 주세요') + ' (' + e.message + ')'); });
     this.open = t.task_id; this.rerenderList();
   };
-  App.prototype.skipTask = function (t) {
+  App.prototype.skipTask = function (t, stay) {
     var self = this, tm = this.tm(t.task_id), now = U.actMs();
     t.status = 'skipped'; t._phase = null; t._typed = null; t._rec = null;
     this.localRatio(); this.markDone(t, null);   // T146zs
@@ -506,6 +507,8 @@
     else this.box.send('student.skip_task', { key: this.key, dayset_id: this.day.dayset_id, task_id: t.task_id, dwell_ms: tm.dwell + (tm.openAt ? now - tm.openAt : 0) })
       .then(function (res) { if (res.queued) U.toast(U.tx('Saved — will send when you are online.', '저장했어요. 인터넷이 되면 보내요.')); else self.localRatio(); },
         function (e) { U.toast(U.tx('Skipped here, but not saved', '넘겼지만 저장하지 못했어요') + ' (' + e.message + ')'); });
+    if (stay) return;
+    if (U.CLEAN && t._idk && t.type !== 'reading') { this.rerenderList(); return; }   // 12/24 모르겠어요 = 답을 보여 주고 그 자리에
     this.afterTask(t);
   };
   /** 문항 하나를 끝내거나 넘긴 뒤: 다음 안 끝난 문항을 엶. 없으면 목록(결과) */

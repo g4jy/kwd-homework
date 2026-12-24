@@ -11,7 +11,7 @@ var CFG = { key: null, api: null };
  *  - 한 화면(열기 한 번)이 부르는 파일은 그 열기 때의 묶음에서만 꺼냄(열다가 묶음이 바뀌어도 섞이지 않음).
  *  - 판 이름(VER)이 바뀌면 새 서비스 워커가 새 묶음을 받고 옛 판 캐시를 지움 → 다음 열기에 새 파일.
  * 되돌리기 = 이 파일을 12/07 앞 판(인터넷 먼저 · 8초 뒤 저장본)으로 되돌리고 판 이름을 한 칸 더 올림 */
-var VER = 'kwd-shell-v110', META = 'kwd-meta', SHELL_FILES = ['student.html', 'me.html', 'unit-meta.js', 'prefs/ui.json', 'app.css', 'kwd-tokens.css', 'student-v2.css', 'config.js', 'hangul.js', 'pron.js', 'ui.js', 'ui-draw.js', 'student.js', 'student-task.js', 'student-v1.js', 'student-v2.js', 'student-v2-task.js', 'student-v2-more.js', 'small3.js', 'student-boot.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var VER = 'kwd-shell-v111', META = 'kwd-meta', SHELL_FILES = ['student.html', 'me.html', 'unit-meta.js', 'prefs/ui.json', 'app.css', 'kwd-tokens.css', 'student-v2.css', 'config.js', 'hangul.js', 'pron.js', 'ui.js', 'ui-draw.js', 'student.js', 'student-task.js', 'clean.js', 'clean.css', 'font.css', 'student-v1.js', 'student-v2.js', 'student-v2-task.js', 'student-v2-more.js', 'small3.js', 'student-boot.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 var SCOPE = new URL('./', self.location).pathname, CHECK_GAP = 10000, lastCheck = 0, checking = null, pins = {};
 function metaKey(n) { return 'meta/' + VER + '/' + n; }
 function metaGet(n) { return caches.open(META).then(function (c) { return c.match(metaKey(n)); }).then(function (r) { return r ? r.text() : null; }); }
@@ -103,11 +103,25 @@ function snapFetch(req) {
     fetch(req, { cache: 'no-cache' }).then(function (r) { clearTimeout(tm); if (r && r.status === 200) ok(r); else none(); }, function () { clearTimeout(tm); none(); });
   });
 }
+/* 12/24 우리 글꼴(fonts/, 92조각 3.1MB): 껍데기 묶음과 따로 'kwd-font-1' 에 둠. 앱을 깔고 나서 뒤에서 나머지 조각까지 받아 둠(화면이 'fonts' 라고 부르면) → 인터넷이 없어도 같은 글꼴 */
+var FONT = 'kwd-font-1', fontRun = null;
+function fontGet(req) {
+  return caches.open(FONT).then(function (c) { return c.match(req, { ignoreSearch: true }).then(function (m) { return m || fetch(req).then(function (r) { if (r && r.status === 200) c.put(req, r.clone()); return r; }); }); });
+}
+function fontAll() {
+  if (fontRun) return fontRun;
+  return (fontRun = caches.match('font.css').then(function (r) { return r || fetch('font.css'); }).then(function (r) { return r.text(); }).then(function (t) {
+    var us = (t.match(/fonts\/[^)'"]+\.woff2/g) || []), i = 0;
+    function one() { if (i >= us.length) return null; var u = us[i++]; return fontGet(new Request(u)).then(one, one); }
+    return Promise.all([one(), one(), one()]);
+  }).then(function () { fontRun = null; }, function () { fontRun = null; }));
+}
 self.addEventListener('fetch', function (e) {
   var u = new URL(e.request.url);
   if (e.request.method === 'GET' && SNAP_RE.test(u.pathname)) { e.respondWith(snapFetch(e.request)); return; }   // 11/23b snapshot 파일: 저장 안 함
   if (e.request.method !== 'GET' || u.origin !== self.location.origin) return;   // 서버(Apps Script)·다른 곳은 그대로
   var rel = u.pathname.indexOf(SCOPE) === 0 ? u.pathname.slice(SCOPE.length) : '';
+  if (rel.indexOf('fonts/') === 0) { e.respondWith(fontGet(e.request)); return; }   // 12/24 우리 글꼴: 한 번 받으면 이 기기 것을 씀
   if (SHELL_FILES.indexOf(rel) < 0) return;   // 화면 파일만 (주소 뒤 ?k= 같은 것은 저장 이름에 안 넣음 — 학생 키가 캐시에 남지 않게)
   var nav = e.request.mode === 'navigate';
   var got = (nav ? promote().catch(function () {}) : Promise.resolve()).then(function () {
@@ -124,7 +138,7 @@ self.addEventListener('fetch', function (e) {
   e.respondWith(got.then(function (x) { return x.m || fetch(e.request); }));
   if (nav) e.waitUntil(got.then(function () { return refresh(); }));
 });
-self.addEventListener('message', function (e) { if (e.data && e.data.type === 'key') { CFG.key = e.data.key; CFG.api = e.data.api; } });
+self.addEventListener('message', function (e) { if (e.data && e.data.type === 'fonts') { e.waitUntil(fontAll()); return; } if (e.data && e.data.type === 'key') { CFG.key = e.data.key; CFG.api = e.data.api; } });
 /* 12/18 Background Sync: 앱을 닫아도 못 보낸 답을 보냄 (되는 브라우저만 = 안드로이드 크롬 등. 화면이 'kwd-outbox' 이름으로 맡김 — ui.js U.Outbox.bgReg).
  * 화면이 IndexedDB 'kwd-hw-sync' 의 'plan' 에 둔 사본을 읽어 화면과 똑같은 꼴(POST · text/plain · { action, …답 })로 보내고, 서버가 받은 답은 'done' 에 적음(화면이 줄에서 뺌).
  *  - 보이는 학생 화면이 있으면 보내지 않고 그 화면에 맡김(화면이 바로 보냄). 미리 보기 화면이 열려 있으면 아무것도 보내지 않음.
