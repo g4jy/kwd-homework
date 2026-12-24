@@ -68,6 +68,7 @@
 <div id="app" class="hub" aria-live="polite"></div>
 <script src="config.js?v=20261212005057"></script>
 <script src="ui.js?v=20261218090000"></script>
+<script src="small3.js?v=20261224s3"></script>
 <script>
 (function () {
   'use strict';
@@ -234,8 +235,11 @@
     if (cd) { cd.n_overdue = t.n_overdue; t = cd; }
     var hw, st = '', extra = '', nOv = Number(t.n_overdue) || 0, nSk = skipCount(t);
     var hwHref = 'student.html?k=' + encodeURIComponent(k) + (PREVIEW ? '#preview' : ''), alt = '';
-    var td = todoNow(), first = td && td.rows[0];
-    if (first && !t.rest) {   // 12/06 밀려 있으면 큰 칸 = 가장 오래된 남은 날. 오늘 것은 작은 링크
+    var td = todoNow(), s3 = window.KWD_S3 ? KWD_S3.hub(k) : null;   // 12/24 작은 것 셋 ③: 쉬다 온 날은 그 앞의 남은 과제를 보이지 않고 짧은 한 벌부터. 꺼져 있으면 null = 옛 그대로
+    if (s3) { nOv = 0; if (td) td.rows = td.rows.filter(function (r) { return r.date >= s3.from; }); }
+    var first = td && td.rows[0];
+    if (s3 && s3.meta && !t.rest) { hw = s3.meta; st = s3.st; }
+    else if (first && !t.rest) {   // 12/06 밀려 있으면 큰 칸 = 가장 오래된 남은 날. 오늘 것은 작은 링크
       hw = 'Start with ' + U.todo.day(first.date) + ' · ' + U.todo.meta(first); st = 'todo'; nOv = 0;
       hwHref = 'student.html?k=' + encodeURIComponent(k) + '&day=' + encodeURIComponent(first.id) + (PREVIEW ? '#preview' : '');
       alt = '<div class="hub-alt" data-act="hub-alt">' + (t.n_left || nSk ? '<a data-act="hub-today" href="' + esc('student.html?k=' + encodeURIComponent(k) + (PREVIEW ? '#preview' : '')) + '">Do today’s instead</a>' : '') +
