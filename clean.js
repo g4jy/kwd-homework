@@ -53,7 +53,7 @@
   KL.cost = function (a, b) {
     var x = a.replace(/["'”’)\]]+$/, ''), w = x.replace(/[^가-힣]+$/, '');
     if (/[.?!…]$/.test(x)) return -0.5;
-    if (/:$/.test(x)) return 1.5;
+    if (/:$/.test(x)) return -0.3;
     if (/[,;]$/.test(x)) return -0.3;
     var n = b.replace(/^["'“‘(\[]+/, '');
     if (/^(씨|님)/.test(n)) return 2;
@@ -86,7 +86,7 @@
         len += ws[i][1] + (i < j - 1 ? sp : 0);
         if (len > W + 0.5 && i < j - 1) break;
         var gap = Math.max(0, W - len) / W, c = 0.16;
-        if (j < n) c += gap * gap * 0.8 + KL.cost(ws[j - 1][0], ws[j][0]);
+        if (j < n) c += gap * gap * 0.8 + (j === 1 && /:$/.test(ws[0][0]) ? 1.5 : KL.cost(ws[j - 1][0], ws[j][0]));   // '지수: …' 말하는 이 이름은 말과 붙여 둠
         else if (j - i === 1 && i > 0 && !end[i - 1]) c += 0.7;   // 마지막 줄에 한 어절만
         if (j - i > 1 && !end[j - 1] && end[j - 2]) c += 0.9;   // 마침표 뒤에 한 어절만 놓이고 줄이 바뀜
         if (j - i === 1 && j < n && !(end[i] && (!i || end[i - 1])) && gap > 0.4) c += gap > 0.75 ? 0.9 : 0.45;   // '저는' 같은 짧은 말 하나만 한 줄에 두지 않음
