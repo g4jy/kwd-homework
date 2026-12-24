@@ -9,6 +9,8 @@ window.HW_CONFIG = {
   // 12/24 지금 앱의 작은 것 셋(small3.js) 스위치: 'fixed,short' 가운데 켤 것(fixed = 어제 고친 말, short = 쉬다 온 날의 짧은 한 벌). 빈칸 = 꺼짐. SMALL3_SKIP = 빼는 학생(번호를 섞은 값, KWD_S3._mix)
   SMALL3: 'fixed,short',
   SMALL3_SKIP: ['lrghep', 'vtcjem'],
+  // 12/24 화면 줄인 판(clean.js·clean.css): 안내 글 없음, 방법 그림 단추, 모르겠어요, 보냄 팝업, 뜻 덩어리 줄바꿈, 우리 글꼴. '' = 옛 화면 그대로
+  CLEAN: '1',
   get API_URL() { return this.APPS_SCRIPT_URL; },
   // T140f 단어 카드 앱(kwd-app)은 이 파일에서 script.google.com 주소만 찾는다 → Apps Script 거울(@37)이 Supabase 로 넘김. 앱이 위 주소를 읽게 되면 지움
   APP_WORDS: { APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbzfasitMV64GEhj65A-YSm7sgs6STki7-Gwi2cqMn7Jml8aEHpFPlSLaUVGItjMSG8n/exec' }

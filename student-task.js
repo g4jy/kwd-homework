@@ -67,6 +67,7 @@
       box.appendChild(sp);
     });
     function show(span, g, looked) {
+      if (U.CLEAN && looked !== 'sel') U.store.set('hw_tapped', 1);
       bar.classList.remove('hidden'); bar.innerHTML = '';
       bar.appendChild(el('div', { class: 'row wrapr', style: { gap: '8px' } },
         g ? el('span', { class: 'grow' }, el('b', { lang: 'ko' }, g.display), ' — ' + g.en) : el('span', { class: 'grow' }, el('b', { lang: 'ko' }, span), !lookup || looked === 'sel' ? null : el('span', { class: 'tiny', 'data-act': 'gloss-wait' }, ' — ' + (looked ? U.tx('no meaning saved yet. Tap “I don’t get this” to ask Dongjae.', '아직 뜻이 없어요. “모르겠어요”로 선생님께 물어요.') : '…'))),
@@ -89,7 +90,7 @@
     }
     function onSelect() {
       var sel = window.getSelection && window.getSelection(); if (!sel || sel.isCollapsed) return;
-      var txt = String(sel).trim();
+      var txt = String(sel).replace(/\s*\n\s*/g, ' ').trim();
       if (txt.length < 1 || txt.length > 40 || !box.contains(sel.anchorNode) || !/[가-힣]/.test(txt)) return;
       if (active) { active.classList.remove('on'); active = null; }
       show(txt, null, 'sel');
@@ -459,13 +460,14 @@
     return null;
   }
   function cueNode(t, st) {
+    if (U.CLEAN) return null;   // 12/24 답 형식 설명·예 줄 없음 (칸 안 글자와 그림 단추로)
     var c = cueOf(t, st); if (!c) return null;
     return el('div', { class: 'ask-cue', 'data-act': 'ask-cue' }, el('p', { class: 'ask-fmt', 'data-act': 'ask-fmt' }, st && st.kind === 'hand' ? dropHand(U.tx(c.fmt[0], c.fmt[1])) : U.tx(c.fmt[0], c.fmt[1])),
       c.ex ? el('p', { class: 'ask-ex tiny', 'data-act': 'ask-ex' }, U.tx('Answer looks like: ', '답 모양 예: '), el('span', { lang: c.exLang }, c.ex), U.tx(' (only an example)', ' (모양만 보는 예)')) : null);
   }
   /** T146zq 읽기 질문 상자: 'About you' 이름표 → 할 일 한 줄(굵게) → (설명 읽기) 문형 설명 한 줄 + 예 1개 / (보통) 한국어 질문 밑 영어 */
   function qBox(t, st, q2) {
-    var lbl = el('p', { class: 'doc-lbl', 'data-act': 'q-kind' }, q2.type === 'content' ? U.tx('About the text', '글 내용') : U.tx('About you', '내 이야기'));
+    var lbl = U.CLEAN && q2.type === 'content' ? null : el('p', { class: 'doc-lbl', 'data-act': 'q-kind' }, q2.type === 'content' ? U.tx('About the text', '글 내용') : U.tx('About you', '내 이야기'));
     var dp = st.q === 0 ? docParts(t) : null;
     if (dp) {
       var task = U.lang() !== 'ko' && dp.task_en ? dp.task_en : dp.task_ko || dp.task_en, ex = dp.sents[0];
@@ -506,7 +508,7 @@
     return x ? el('div', { class: 'tiny lit-line', lang: 'en', 'data-act': 'en-lit', style: { marginTop: '4px', fontStyle: 'italic', overflowWrap: 'anywhere' } }, 'lit. ' + x) : null;
   }
   App.prototype.modelBox = function (t) {
-    var mk = t.steps.some(function (s) { return s.sub; }) ? unmk(t) || {} : {};
+    var mk = t._idk || t.steps.some(function (s) { return s.sub; }) ? unmk(t) || {} : {};
     if (mk.m || mk.s || mk.e) { t = Object.create(t); if (t.type === 'sp_ko_en' && !(t.en_answers || []).length) t.en_answers = [mk.m]; if (t.type === 'sp_en_ko' && !(t.ko_answers || []).length) t.ko_answers = [mk.m]; if (t.type === 'sp_qa' && !t.model_a) t.model_a = mk.m; if ((t.type === 'grammar' || t.type === 'write') && !t.model) t.model = mk.m; if (t.type === 'ctx' && !t.full) { t.full = mk.m; t.sentence_en = t.sentence_en || mk.s; } if (t.type === 'listen' && !t.text_ko) { t.text_ko = mk.m; t.en = t.en || mk.e; } }
     var m = null;
     if (t.type === 'sp_ko_en') m = (t.en_answers || [])[0];
@@ -700,6 +702,7 @@
       if (qc != null && qm.k && qm.k.length) return choiceRes(t, qc, qm.k.indexOf(qc) >= 0, qm.k.join(' / '), 'local-result');
     }
     // T125b 선생님 11/10: 기기 바로 판정(localCheck) 끔 — AI 없이 글자 비교는 의미 없음, 모범 답만. 고르기·단어 시험의 코드 정답 대조는 그대로
+    if (s._idk) return null;   // 12/24 모르겠어요로 비운 단계
     if (isWaiting(s)) return null;
     if (s._local) return st.kind === 'hand' || st.kind === 'ko_answer' ? el('div', { class: 'tiny', 'data-act': 'sending-note', 'data-hand': '1' }, U.tx('Dongjae will check this after it is sent.', '보내고 나면 선생님이 확인해요.')) : null;   // T125 옛 '이 폰에 저장 · 인터넷이 되면' 줄(단계마다 반복, 위 띠와 말이 다름) 없앰 — 보내는 상태는 위 띠 하나
     if (s.grade_status === 'sending') {   // T146q A9 · T146u M4b 고르기는 서버 답 전에 맞고 틀림을 바로 (정답 = mkPack_ k)
@@ -774,8 +777,8 @@
     var doneBtn = btn(U.tx('Done ✓', '완료 ✓'), 'primary sm', function () { self.submitStep(t, st, getAns ? getAns() : {}, getMedia, doneBtn, getMedia2); }, { 'data-act': 'done', disabled: true });
     // T119 꺼진 완료 버튼 옆에는 왜 꺼졌는지 한 줄 (켜지면 사라지거나 '녹음은 선택' 안내)
     var why = el('div', { class: 'tiny why', 'data-act': 'why', role: 'status', 'aria-live': 'polite' });
-    var cardB = !!t._cardB;   // T146zd B안 카드: 버튼·이름표와 같은 말은 안 씀
-    function setReady(v, note) { doneBtn.disabled = !v; why.textContent = note || (!v && WHY[st.kind] && !(cardB && st.kind === 'choice') ? U.tx(WHY[st.kind][0], WHY[st.kind][1]) : ''); why.hidden = !why.textContent; }
+    var CL = U.CLEAN, cardB = !!t._cardB;   // T146zd B안 카드: 버튼·이름표와 같은 말은 안 씀
+    function setReady(v, note) { doneBtn.disabled = !v; if (CL) { why.hidden = true; if (st.kind === 'record') { var had = !!(note === '' || mustRec); doneBtn.textContent = had ? U.tx('Next', '다음') : U.tx('Skip', '건너뛰기'); doneBtn.setAttribute('data-label', doneBtn.textContent); doneBtn.className = had ? 'btn pri' : 'btn'; } return; } why.textContent = note || (!v && WHY[st.kind] && !(cardB && st.kind === 'choice') ? U.tx(WHY[st.kind][0], WHY[st.kind][1]) : ''); why.hidden = !why.textContent; }
     var recNote = U.tx('Recording is optional.', '녹음은 선택이에요.');
     var mustRec = st.kind === 'record' && !!st.must_record, recNeed = U.tx('Please record once to finish', '한 번 녹음하면 끝나요');   // T117f '다시 녹음' 안내가 붙었던 단계만 녹음 필수
     // T094 (선생님 11/07) 정답이 정해진 한국어 칸(번역·문형·빈칸 문장 손글씨, 받아쓰기) = 글자 수 모양 + [힌트]. 5어절 넘으면 단서 줄('문장 하나')만
@@ -789,7 +792,7 @@
     if (st.kind === 'record') {
       var say = null;
       if (t.type === 'reading') say = this.markable(docParts(t) ? docParts(t).sents.join('\n') : t.read_aloud, { cls: 'passage', task_id: t.task_id, where: 'read-aloud', gloss: t.gloss });   // T146zq 설명 읽기 = 예문만 소리 내어
-      if (t.type === 'sp_qa' && st.step_id === 's3' && !t.steps.some(function (x) { return x.kind === 'hand' && t.steps.indexOf(x) < t.steps.indexOf(st); })) b.appendChild(el('div', { class: 'tiny' }, U.tx('Answer about yourself — in Korean.', '내 이야기로 한국어로 대답하세요.')));   // 옛 순서(녹음 → 쓰기) 세트만
+      if (t.type === 'sp_qa' && st.step_id === 's3' && !t.steps.some(function (x) { return x.kind === 'hand' && t.steps.indexOf(x) < t.steps.indexOf(st); }) && !CL) b.appendChild(el('div', { class: 'tiny' }, U.tx('Answer about yourself — in Korean.', '내 이야기로 한국어로 대답하세요.')));   // 옛 순서(녹음 → 쓰기) 세트만
       if (t.type === 'grammar') {
         var chosen = t.steps[0].sub && t.steps[0].sub.answer && t.steps[0].sub.answer.choice !== undefined && t.options ? t.options[t.steps[0].sub.answer.choice] : null;
         if (chosen) b.appendChild(el('div', { class: 'prompt-big', lang: 'ko', style: { fontSize: '19px' } }, chosen));
@@ -810,30 +813,30 @@
       // T119 녹음은 선택: 녹음 없이 완료하면 소리 없이 기록 (마이크 거부·고장이어도 갇히지 않음)
       // T126c 소리 없이 들어온 녹음(0초·무음)은 보내지 않고 다시 녹음 · 수업 시각이면 안내 1줄 · 녹음 없이 끝내기는 [Finish without recording] 한 번 더 (T117f 필수 단계는 그대로 막음)
       var noSnd = U.tx('Record again, or finish without recording', '다시 녹음하거나 녹음 없이 끝내세요');   // 빨간 줄(위젯) = 무엇이 잘못됐나, 이 줄 = 할 일
-      var w = U.recWidget({ label: U.tx('Record', '녹음'), max: t.type === 'reading' ? 180 : t.type === 'mission' ? 60 : 45, required: mustRec, inClass: U.inClassNow(((self.data || {}).student || {}).class_win),
-        onReady: function (r, why) { if (mustRec && !r) setReady(false, recNeed); else if (!r && why && why.silent) setReady(false, noSnd); else setReady(true, r ? '' : recNote); },
+      var w = U.recWidget({ label: CL ? U.recLabel(t, st) : U.tx('Record', '녹음'), max: t.type === 'reading' ? 180 : t.type === 'mission' ? 60 : 45, required: mustRec, inClass: U.inClassNow(((self.data || {}).student || {}).class_win),
+        onReady: function (r, why) { if (mustRec && !r) setReady(false, recNeed); else if (!r && why && why.silent) setReady(!!CL, noSnd); else setReady(true, r ? '' : recNote); },
         onSkip: function () { setReady(true, recNote); },
         onNoMic: function () { if (mustRec) setReady(false, recNeed); else setReady(true); } });
       b.appendChild(w.node);
       if (w.result()) setReady(true, ''); else if (mustRec) setReady(false, recNeed); else setReady(true, recNote);
       getAns = function () { var r = w.result(), a = { sec: r ? r.sec : 0 }; if (!r) { a.rec_why = w.why() || 'skip'; if (U.inClassNow(((self.data || {}).student || {}).class_win)) a.class_now = 1; } return a; };   // T126c 0초 까닭 기록 (서버 answer 에 그대로)
       getMedia = function () { var r = w.result(); if (r && r.blob) { try { t._lastRec = { url: URL.createObjectURL(r.blob), sec: r.sec || 0 }; } catch (e) { /* 없음 */ } } return r ? U.blobToB64(r.blob).then(function (b64) { return { b64: b64, mime: r.mime }; }) : Promise.resolve(null); };
-    } else if (st.kind === 'type_en' && (!U.enMode() || t._enPick)) {   // T146a 처음 한 번(또는 '답 방식 바꾸기'): 어떻게 답할까요?
+    } else if (st.kind === 'type_en' && !CL && (!U.enMode() || t._enPick)) {   // T146a 처음 한 번(또는 '답 방식 바꾸기'): 어떻게 답할까요?
       b.appendChild(this.enModePick(t));
       return b;
-    } else if (st.kind === 'type_en' && U.enMode() !== 'type') {
+    } else if (st.kind === 'type_en' && (U.enMode() || 'type') !== 'type') {
       var em = U.enMode(), got = null;
-      b.appendChild(el('div', { class: 'tiny', 'data-act': 'en-mode-note' }, em === 'speak' ? U.tx('Say your answer in English.', '답을 영어로 말하세요.') : U.tx('Write your answer in English on paper, then take a photo.', '답을 영어로 종이에 쓰고 사진을 찍으세요.')));
+      if (!CL) b.appendChild(el('div', { class: 'tiny', 'data-act': 'en-mode-note' }, em === 'speak' ? U.tx('Say your answer in English.', '답을 영어로 말하세요.') : U.tx('Write your answer in English on paper, then take a photo.', '답을 영어로 종이에 쓰고 사진을 찍으세요.')));
       if (em === 'speak') {
-        var wE = U.recWidget({ label: U.tx('Record', '녹음'), max: 45, onReady: function (r) { got = r ? { blob: r.blob, mime: r.mime, sec: r.sec } : null; setReady(!!got); } });
+        var wE = U.recWidget({ label: CL ? U.tx('Say it in English', '영어로 말하기') : U.tx('Record', '녹음'), max: 45, onReady: function (r) { got = r ? { blob: r.blob, mime: r.mime, sec: r.sec } : null; setReady(!!got); } });
         b.appendChild(wE.node);
       } else {
         var shot = el('div', { class: 'en-photo', 'data-act': 'en-photo' });
         var useE = function (f) { if (!f) return; U.shrinkImage(f, 1600).then(function (x) { return x; }, function () { return f; }).then(function (bl) { got = { blob: bl, mime: bl.type || 'image/jpeg' }; shot.innerHTML = ''; var u = URL.createObjectURL(bl); t._lastImg = u; shot.appendChild(el('img', { class: 'thumb', src: u, alt: U.tx('Your answer', '내 답') })); setReady(true); }); };
         var fileE = el('input', { type: 'file', accept: 'image/*', class: 'hidden', 'data-act': 'en-photo-file', onchange: function () { useE(fileE.files && fileE.files[0]); } });
         b.appendChild(el('div', { class: 'actions' },
-          btn(U.tx('Take photo', '사진 찍기'), 'sm', function () { U.camera().then(useE); }, { 'data-act': 'en-photo-take' }),
-          btn(U.tx('Choose photo', '사진 고르기'), 'sm', function () { fileE.value = ''; fileE.click(); }, { 'data-act': 'en-photo-pick' })));
+          btn(CL ? [U.icon('camera'), U.tx('Take photo', '사진 찍기')] : U.tx('Take photo', '사진 찍기'), 'sm', function () { U.camera().then(useE); }, { 'data-act': 'en-photo-take' }),
+          btn(CL ? [U.icon('image'), U.tx('Choose photo', '사진 고르기')] : U.tx('Choose photo', '사진 고르기'), 'sm', function () { fileE.value = ''; fileE.click(); }, { 'data-act': 'en-photo-pick' })));
         b.appendChild(shot); b.appendChild(fileE);
       }
       getAns = function () { return { text: '', mode: em === 'speak' ? 'audio' : 'photo', sec: (got && got.sec) || 0 }; };
@@ -841,12 +844,12 @@
       b.appendChild(this.enModeLink(t));
       setReady(false);
     } else if (st.kind === 'type_en') {
-      var inp = U.textInput({ placeholder: t.type === 'sp_qa' ? U.tx('The question means…', '질문 뜻 (영어로)…') : U.tx('In English…', '영어로…'), lang: 'en', onChange: function (v) { setReady(v.trim().length > 1); }, onEnter: function () { if (!doneBtn.disabled) doneBtn.click(); } });
+      var inp = U.textInput({ multi: CL, value: CL ? t._enDraft || '' : '', label: U.tx('Your answer in English', '영어로 답 쓰기'), placeholder: CL ? 'English' : t.type === 'sp_qa' ? U.tx('The question means…', '질문 뜻 (영어로)…') : U.tx('In English…', '영어로…'), lang: 'en', onChange: function (v) { if (CL) t._enDraft = v; setReady(v.trim().length > 1); }, onEnter: function () { if (!doneBtn.disabled) doneBtn.click(); } });
       b.appendChild(inp); getAns = function () { return { text: inp.value.trim() }; };
       b.appendChild(this.enModeLink(t));
       setTimeout(function () { inp.focus({ preventScroll: true }); }, 30);
     } else if (st.kind === 'hand') {
-      if (t.type === 'sp_qa') b.appendChild(el('div', { class: 'tiny' }, U.tx('Answer about yourself — in Korean. You will read it aloud next.', '내 이야기로 한국어로 대답을 쓰세요. 다음에 소리 내어 읽어요.')));   // T146y 3 쓰기 → 녹음
+      if (t.type === 'sp_qa' && !CL) b.appendChild(el('div', { class: 'tiny' }, U.tx('Answer about yourself — in Korean. You will read it aloud next.', '내 이야기로 한국어로 대답을 쓰세요. 다음에 소리 내어 읽어요.')));   // T146y 3 쓰기 → 녹음
       var pad = U.handPad({ allowType: self.data.student.allow_type, hint: t.type === 'write' ? U.tx('Write here — or take a photo of your paper', '여기에 쓰거나 종이 사진을 찍으세요') : U.tx('Write the Korean here', '여기에 한국어로 쓰세요'), onChange: function (v) { setReady(v); } });
       b.appendChild(pad.node);
       var hintBtn = shNode && shNode.querySelector && shNode.querySelector('[data-act="hint"]');
@@ -867,37 +870,38 @@
       getAns = function () { opts._sent = true; return { choice: pickK }; };
       setReady(false);
     } else if (st.kind === 'dictation') {
-      var dIn = U.textInput({ placeholder: U.tx('Type what you heard in Korean', '들은 문장을 한국어로'), lang: 'ko', onChange: function (v) { setReady(v.trim().length > 0); }, onEnter: function () { if (!doneBtn.disabled) doneBtn.click(); } });
+      var dIn = U.textInput({ multi: CL, label: U.tx('Type what you heard in Korean', '들은 문장을 한국어로'), placeholder: CL ? '한국어' : U.tx('Type what you heard in Korean', '들은 문장을 한국어로'), lang: 'ko', onChange: function (v) { setReady(v.trim().length > 0); }, onEnter: function () { if (!doneBtn.disabled) doneBtn.click(); } });
       b.appendChild(dIn); getAns = function () { return { typed: dIn.value.trim() }; };
     } else if (st.kind === 'read') {
       var tapped = {}, marked = 0;
       var mo = { cls: 'passage', gloss: t.gloss, tapped: tapped, task_id: t.task_id, where: 'reading', onMark: function () { marked++; } }, dp = docParts(t);
       if (dp) { b.appendChild(docHow(dp)); b.appendChild(this.docSents(t, dp, mo)); }   // T146zq 설명과 읽을 문장 나눔
       else b.appendChild(this.markable(t.text, mo));
-      b.appendChild(el('div', { class: 'tiny', style: { marginTop: '6px' }, 'data-act': 'read-help' }, cardB ? U.tx('Tap a word for its meaning. Drag across what you don’t get.', '낱말을 누르면 뜻이 나와요. 모르는 곳은 끌어서 고르세요.')
+      if (!CL || !U.store.get('hw_tapped', 0)) b.appendChild(el('div', { class: 'tiny', style: { marginTop: '6px' }, 'data-act': 'read-help' }, CL ? U.tx('Tap a word to see its meaning.', '낱말을 누르면 뜻이 나와요.') : cardB ? U.tx('Tap a word for its meaning. Drag across what you don’t get.', '낱말을 누르면 뜻이 나와요. 모르는 곳은 끌어서 고르세요.')
         : U.tx('Tap a word for its meaning (tap again to close). Drag across words — or tap “I don’t get this” — to tell Dongjae what you don’t get.', '낱말을 누르면 뜻이 나와요(다시 누르면 닫혀요). 모르는 곳은 끌어서 고르거나 “모르겠어요”를 눌러 선생님께 알려요.')));
       setReady(true); doneBtn.textContent = U.tx('I’ve read it ✓', '다 읽었어요 ✓');
       getAns = function () { return { looked_up: Object.keys(tapped).filter(function (k) { var g = (t.gloss || {})[k]; return tapped[k] === 2 || (g && U.glossOk(k, g)); }), marked: marked }; };
     } else if (st.kind === 'ko_answer') {
       var q2 = (t.questions || [])[st.q] || {}, enInp = null, padReady = false, rec = null;
       b.appendChild(qBox(t, st, q2));   // T146zq 이름표(위) → 할 일(굵게) → 설명·예(보통)
-      if (q2.type === 'content') {
+      if (q2.type === 'content' && !CL) {
         enInp = U.textInput({ placeholder: U.tx('(optional) In English first — what is the answer?', '(선택) 먼저 영어로 — 답이 뭘까요?'), lang: 'en' });
         b.appendChild(el('div', { style: { margin: '6px 0' } }, enInp));
       }
-      if (!cardB) b.appendChild(el('div', { class: 'tiny' }, U.tx('Now answer in Korean — write it by hand', '이제 한국어로 손으로 써서 대답하세요') + (self.data.student.allow_type ? U.tx(' (or type it)', ' (타자도 돼요)') : '')));
-      var pad2 = U.handPad({ allowType: self.data.student.allow_type, hint: U.tx('Write it in Korean', '한국어로 써 보세요'), onChange: function (v) { padReady = v; setReady(padReady || !!rec, padReady && !rec ? recNote : ''); } });
+      if (!cardB && !CL) b.appendChild(el('div', { class: 'tiny' }, U.tx('Now answer in Korean — write it by hand', '이제 한국어로 손으로 써서 대답하세요') + (self.data.student.allow_type ? U.tx(' (or type it)', ' (타자도 돼요)') : '')));
+      var pad2 = U.handPad({ ways: CL ? { mic: function (on) { sayBox.hidden = !on; } } : null, allowType: self.data.student.allow_type, hint: U.tx('Write it in Korean', '한국어로 써 보세요'), onChange: function (v) { padReady = v; setReady(padReady || !!rec, padReady && !rec ? recNote : ''); } });
       b.appendChild(pad2.node);
-      b.appendChild(el('div', { class: 'tiny', style: { marginTop: '6px' } }, U.tx('Then say your answer aloud (optional)', '그다음 대답을 소리 내어 말하세요 (선택)')));
+      var sayBox = el('div', { class: 'say-box', 'data-act': 'say-box' });
+      if (!CL) b.appendChild(el('div', { class: 'tiny', style: { marginTop: '6px' } }, U.tx('Then say your answer aloud (optional)', '그다음 대답을 소리 내어 말하세요 (선택)')));
       // T119 쓰기만 / 말하기만 / 둘 다 — 어느 쪽이든 완료 가능
       var w2 = U.recWidget({ label: U.tx('Say it', '말하기'), max: 60, onReady: function (r) { rec = r; setReady(padReady || !!rec, padReady && !rec ? recNote : ''); } });
-      b.appendChild(w2.node);
+      if (CL) { sayBox.hidden = true; sayBox.appendChild(w2.node); b.insertBefore(sayBox, pad2.node); } else b.appendChild(w2.node);
       setReady(false);
       getAns = function () { var o = { mode: padReady ? 'canvas' : 'audio', sec: rec ? rec.sec : 0 }; if (enInp && enInp.value.trim()) o.en = enInp.value.trim(); return o; };
       getMedia = function () { return padReady ? pad2.export() : Promise.resolve(null); };
       getMedia2 = function () { return rec ? U.blobToB64(rec.blob).then(function (b64) { return { b64: b64, mime: rec.mime }; }) : Promise.resolve(null); };
     }
-    if (st.kind === 'type_en' || st.kind === 'hand' || st.kind === 'dictation') setReady(false);
+    if (st.kind === 'type_en' || st.kind === 'hand' || st.kind === 'dictation') setReady(!!(CL && st.kind === 'type_en' && inp && inp.value.trim().length > 1));
     if (shNode) { var g0 = getAns; getAns = function () { var o = g0 ? g0() : {}; if (shSt.used) o.hint = 1; return o; }; }   // T094 서버가 점수 상한·선생님 화면 '힌트 씀'
     b.appendChild(why);
     b.appendChild(el('div', { class: 'actions' }, doneBtn));
@@ -916,6 +920,7 @@
   };
   App.prototype.enModeLink = function (t) {
     var self = this;
+    if (U.CLEAN) return U.waysRow(['type', 'speak', 'photo'], function () { return U.enMode() || 'type'; }, function (m) { U.setEnMode(m); self.rerenderList(); }).node;   // 12/24 방법 그림 단추
     return el('button', { class: 'linkbtn en-switch', type: 'button', 'data-act': 'en-mode-change', onclick: function () { t._enPick = true; self.rerenderList(); } }, U.tx('Change how to answer', '답 방식 바꾸기'));
   };
   var WHY = {

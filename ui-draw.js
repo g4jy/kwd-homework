@@ -554,6 +554,7 @@
   U.shapeRow = function (ans, st) {
     st = st || {}; var sh = U.koShape(ans, { pos: st.pos, mask: st.mask });
     if (!sh) return null;
+    if (U.CLEAN && (sh.sentence || sh.multi)) return U.el('p', { hidden: true });
     if (sh.sentence) return U.el('p', { class: 'ko-shape sent', 'data-act': 'ko-shape', 'data-sentence': '1' }, U.tx('Answer: one sentence in Korean', '답: 한국어 문장 하나'));
     if (sh.multi) return U.el('p', { class: 'ko-shape multi tiny', 'data-act': 'ko-shape', 'data-multi': '1' }, U.tx('More than one answer works', '답 여러 개 가능'));   // T094c
     var box = U.el('b', { class: 'shape-tx', lang: 'ko', 'data-act': 'ko-shape-tx', 'aria-label': U.tx(sh.syl + ' Korean syllables', '한글 ' + sh.syl + '글자') }, st.used && sh.hint ? sh.hint : sh.shape);
@@ -671,7 +672,7 @@
     function fmt(s) { s = Math.floor(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
     function idle() {
       box.innerHTML = '';
-      box.appendChild(U.btn([U.el('span', { 'aria-hidden': 'true' }, '●'), ' ', opts.label || U.tx('Record', '녹음')], 'rec', start, { 'data-act': 'rec' }));
+      box.appendChild(U.btn([U.CLEAN ? U.icon('mic') : U.el('span', { 'aria-hidden': 'true' }, '●'), ' ', opts.label || U.tx('Record', '녹음')], 'rec', start, { 'data-act': 'rec' }));
       if (opts.hint) box.appendChild(U.el('span', { class: 'tiny' }, opts.hint));
       if (opts.inClass) box.appendChild(U.el('div', { class: 'tiny', 'data-act': 'rec-class' }, U.CLASS_MIC()));   // T126c
     }
@@ -778,7 +779,7 @@
     var wrap = U.el('div'), pad = U.el('div', { class: 'pad' }), canvas = U.el('canvas', { 'aria-label': U.tx('Handwriting area', '손글씨 칸') }), strokes = [], cur = null, photo = null;
     var lineOn = U.store.get('hw_pad_line', 1) !== 0;   // T093 세 줄 → 아래 기준선 한 줄 (끄기 가능, 이 기기 기억)
     pad.classList.toggle('noline', !lineOn);
-    pad.appendChild(U.el('div', { class: 'guide' })); pad.appendChild(canvas); pad.appendChild(U.el('div', { class: 'hint' }, opts.hint || U.tx('Write here with your finger or pen', '손가락이나 펜으로 여기에 쓰세요')));
+    pad.appendChild(U.el('div', { class: 'guide' })); pad.appendChild(canvas); pad.appendChild(U.el('div', { class: 'hint' }, U.CLEAN ? '한국어' : opts.hint || U.tx('Write here with your finger or pen', '손가락이나 펜으로 여기에 쓰세요')));
     var ctx = canvas.getContext('2d'), dpr = Math.max(1, window.devicePixelRatio || 1);
     var INK = '#1b1a17', RED = '#d0021b', pen = INK;   // T146t 빨간 펜 = 사전·노트를 보고 쓴 말 (채점 감점 없음, 복습 단어로)
     function size() {
@@ -872,7 +873,7 @@
       changed();
     }
     // 종이 모드 (노트북처럼 펜이 없는 기기): 종이에 쓰고 사진 — 화면 판 대신 큰 사진 버튼
-    var mode0 = U.writeMode(), paper = mode0 === 'paper';
+    var mode0 = U.writeMode() || (U.CLEAN && opts.allowType ? 'type' : null), paper = mode0 === 'paper';
     var paperBox = U.el('div', { class: 'paperbox hidden', 'data-act': 'paper-box' },
       U.el('div', { class: 'small' }, U.tx('Write it on paper, then take a photo. Words you looked up: write them in red.', '종이에 쓰고 사진을 찍으세요. 찾아보고 쓴 말은 빨간 펜으로 써 주세요.')),
       U.el('div', { class: 'actions' },
@@ -890,13 +891,14 @@
     function setTyping(on) {
       typing = on; U.setWriteMode(on ? 'type' : (paper ? 'paper' : 'pad'));
       layout();
-      switchBtn.textContent = on ? U.tx('Write by hand instead', '손글씨로 바꾸기') : U.tx('Type instead', '타자로 쓰기');
+      if (switchBtn) switchBtn.textContent = on ? U.tx('Write by hand instead', '손글씨로 바꾸기') : U.tx('Type instead', '타자로 쓰기');
+      if (picker) picker.sync();
       if (on) setTimeout(function () { typeInp.focus({ preventScroll: true }); }, 30);
       changed();
     }
-    var switchBtn = null;
+    var switchBtn = null, picker = null;
     if (opts.allowType) {
-      typeInp = U.el('textarea', { class: 'text', lang: 'ko', rows: 2, 'data-act': 'type-ko', placeholder: U.tx('Type in Korean (Korean keyboard)', '한국어 자판으로 쓰세요'), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', oninput: changed });
+      typeInp = U.el('textarea', { class: 'text', lang: 'ko', rows: 2, 'data-act': 'type-ko', 'aria-label': U.tx('Type in Korean', '한국어로 쓰세요'), placeholder: U.CLEAN ? '한국어' : U.tx('Type in Korean (Korean keyboard)', '한국어 자판으로 쓰세요'), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', oninput: changed });
       typeBox = U.el('div', { class: 'hidden typebox' }, typeInp);   // T146u M5 지시 되풀이('No pen?…') 뺌
       U.attachKoAssist(typeInp);   // T146zh R49
       switchBtn = U.btn(U.tx('Type instead', '타자로 쓰기'), 'ghost xs', function () { setTyping(!typing); }, { 'data-act': 'type-toggle' });
@@ -953,9 +955,22 @@
     wrap.appendChild(penRow); wrap.appendChild(pad); wrap.appendChild(paperBox); wrap.appendChild(photoBox); wrap.appendChild(tools); wrap.appendChild(more); wrap.appendChild(file);
     if (opts.allowType) { wrap.appendChild(typeBox); wrap.appendChild(U.el('div', { class: 'row' }, U.el('span', { class: 'grow' }), switchBtn)); if (mode0 === 'type') setTimeout(function () { setTyping(true); }, 0); }
     layout();
+    if (U.CLEAN) {   // 12/24 방법 = 그림 단추 한 줄 (자판·펜·사진). 바꾸기 글·더 보기·종이 안내 글은 없음
+      if (switchBtn) switchBtn.parentNode.remove();
+      more.remove(); moreBtn.remove(); penRow.querySelector('[data-act="pen-note"]').hidden = true;
+      penR.addEventListener('click', function () { penRow.querySelector('[data-act="pen-note"]').hidden = false; }); penK.addEventListener('click', function () { penRow.querySelector('[data-act="pen-note"]').hidden = true; });
+      tools.appendChild(U.btn(U.tx('Bigger', '크게'), 'ghost xs', bigOpen, { 'data-act': 'pad-big' }));
+      var pt0 = paperBox.querySelector('.small'); if (pt0) pt0.remove(); var po = paperBox.querySelector('[data-act="paper-off"]'); if (po) po.remove();
+      picker = U.waysRow((opts.allowType ? ['type'] : []).concat(['pad', 'paper']), function () { return typing ? 'type' : paper ? 'paper' : 'pad'; }, function (m) {
+        if (m === 'type') return setTyping(true);
+        paper = m === 'paper'; if (typeInp) setTyping(false); else { U.setWriteMode(paper ? 'paper' : 'pad'); layout(); changed(); }
+        if (!paper) setTimeout(size, 0);
+      }, opts.ways);
+      wrap.appendChild(picker.node);
+    }
     setTimeout(size, 0); window.addEventListener('resize', size);
     return {
-      node: wrap, ready: ready, big: bigOpen, close: bigClose, _strokes: function () { return strokes; },   // _strokes = 시험용
+      picker: picker, node: wrap, ready: ready, big: bigOpen, close: bigClose, _strokes: function () { return strokes; },   // _strokes = 시험용
       /** PNG(흰 바탕, 글씨 둘레만 잘라서) 또는 사진 → {b64, mime, mode} */
       export: function () {
         if (typing) return Promise.resolve({ typed: typeInp.value.trim(), mode: 'typed' });

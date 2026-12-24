@@ -41,6 +41,10 @@
   }
   function regSw() { navigator.serviceWorker.register('sw.js').then(function (r) { (r.active || r.waiting || r.installing) && (r.active || r.installing).postMessage && navigator.serviceWorker.ready.then(function (x) { x.active.postMessage({ type: 'key', key: k, api: HW_CONFIG.API_URL }); }); }).catch(function () {}); }
   if (!previewPage && !UI.PREVIEW && 'serviceWorker' in navigator) {
+    if (UI.CLEAN) window.addEventListener('load', function () { setTimeout(function () {   // 12/24 우리 글꼴 나머지를 한가할 때 받아 둠 (데이터 절약 모드면 안 함). 한 번만
+      var c = navigator.connection; if ((c && c.saveData) || UI.store.get('hw_font_all', 0)) return;
+      navigator.serviceWorker.ready.then(function (r) { if (r.active) { r.active.postMessage({ type: 'fonts' }); UI.store.set('hw_font_all', 1); } }).catch(function () {});
+    }, 12000); });
     if (navigator.serviceWorker.controller) regSw();
     else {
       // 12/18 첫 방문(아직 서비스 워커 없음): 설치는 화면 파일 22개를 한 번 더 받음 → 문항 화면 파일이 다 온 뒤에 시작해 망을 다투지 않게 (늦어도 4초 뒤)
