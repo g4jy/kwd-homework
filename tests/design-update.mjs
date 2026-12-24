@@ -303,9 +303,10 @@ try {
       b.click(); b.click();
       return 'clicked';
     });
-    await s.page.waitForSelector('[data-act="waiting"]', { timeout: 8000 });
+    const SENT = '[data-act="waiting"], [data-act="sent-pop"]';   // CLEAN: the "Sent" line is now a popup that goes away after 2 s
+    await s.page.waitForSelector(SENT, { timeout: 8000 });
+    const sent = await s.page.locator(SENT).count();
     const kept = await s.page.locator('[data-act="kept-rec"]').count();
-    const sent = await s.page.locator('[data-act="waiting"]').count();
     const steps = writeActions().filter((a) => a === 'student.step' || a === 'student.steps');
     report('submit keeps the recording and does not double send', clicks === 'clicked' && kept > 0 && sent > 0 && steps.length === 1, 'clicks=' + clicks + ' kept=' + kept + ' sent=' + sent + ' steps=' + steps.length + ' err=' + s.errors.slice(0, 2).join(' | '));
     await s.context.close();
@@ -341,11 +342,12 @@ try {
     const note = await s.page.locator('[data-act="diag-advance"]').innerText();
     report('quick check says tap to continue', /Tap an answer/.test(note), note);
     await s.page.evaluate(() => window.KWD_APP.goTask('t_hand'));
-    await s.page.waitForSelector('[data-act="pad-more-toggle"]', { timeout: 8000 });
+    await s.page.waitForSelector('[data-act="undo"]', { state: 'attached', timeout: 8000 });
     const label = await s.page.locator('[data-act="done"]').innerText();
-    const moreHidden = await s.page.locator('[data-act="pad-more"]').getAttribute('hidden');
+    const more = s.page.locator('[data-act="pad-more"]');
+    const moreHidden = (await more.count()) ? await more.getAttribute('hidden') : 'gone';   // CLEAN: no "More" at all, the ways are icon buttons
     const undo = await s.page.locator('[data-act="undo"]').count();
-    report('handwriting folds extra tools', /Submit answer/.test(label) && moreHidden !== null && undo > 0, 'label=' + label + ' hidden=' + moreHidden);
+    report('handwriting folds extra tools', /Submit answer|^Next$/.test(label.trim()) && moreHidden !== null && undo > 0, 'label=' + label + ' hidden=' + moreHidden);
     await s.context.close();
   }
 

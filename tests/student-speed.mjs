@@ -292,9 +292,10 @@ try {
     await s.page.waitForFunction(() => (window.__sentN = (window.__sentN || 0), true));
 
     await openTask(s.page, 't_hand');
-    await s.page.waitForSelector('[data-act="type-toggle"]', { timeout: 8000 });
+    const TYPE = '[data-act="type-toggle"], [data-act="ways"] [data-way="type"]';   // CLEAN: an icon button in place of "Type instead"
+    await s.page.waitForSelector(TYPE, { timeout: 8000 });
     await s.page.waitForTimeout(600);
-    await s.page.locator('[data-act="type-toggle"]').click();
+    await s.page.locator(TYPE).first().click();
     await s.page.waitForTimeout(600);
     await s.page.locator('[data-act="type-ko"]').fill('학교에 가요');
     await s.page.locator('[data-act="done"]').click();
