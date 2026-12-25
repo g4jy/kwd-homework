@@ -33,7 +33,8 @@
     var top = el('header', { class: 'bar-top back' }, iconBtn('x', L.close, function () { if (U.activeKind) U.activeKind(''); self.closeTask(); }, { 'data-act': 'close-task' }), bar || prog(r), el('span', { class: 'count', 'data-act': 'count' }, cnt));
     var foot = el('footer', { class: 'foot' }), stage;
     this._skipWord = null;
-    if (t.type === 'cards' && (pracOn || (!finished(t) && t.steps.some(function (s) { return !s.sub; })))) stage = this.cardStage(t, foot);
+    if (t.type === 'cards' && this._fbQ && !finished(t) && this.cardNotes(t)) stage = this.notesStage(t, foot);   // 12/25 띠에서 왔는데 카드가 아직 남은 날: 선생님 글부터
+    else if (t.type === 'cards' && (pracOn || (!finished(t) && t.steps.some(function (s) { return !s.sub; })))) stage = this.cardStage(t, foot);
     else if (t.type === 'diag' && !finished(t) && t.steps.some(function (s) { return !s.sub; })) stage = this.diagStage(t);
     else if (finished(t) || !t.steps.some(function (s) { return !s.sub; })) stage = this.doneStage(t, foot);
     else if (useB) stage = this.cardStageB(t, foot, ts.length > 1 ? (i + 1) + '/' + ts.length : '');
@@ -78,22 +79,37 @@
         if (!x || !x.ko) return;
         U.cardNote(x);
         if (x.example && !x.example_en) U.exEn(x.example);
-        if (H.ttsFind && H.cardForms) H.cardForms(x).forEach(function (f) { H.ttsFind(f); });   // 듣기 단추의 선생님 소리 목록(tts/<n>.json)
+        if (H.ttsFind && H.cardForms) H.shownForms(x).forEach(function (f) { H.ttsFind(f); });   // 듣기 단추의 선생님 소리 목록(tts/<n>.json)
         if (i && !U.isPattern(x)) U.nuance(x.ko, x.en_ask || x.en);
       });
     } catch (e) { /* 미리 받기는 덤 */ }
+  };
+  /** 12/25 낱말 옆 발음 [익따]와 '왜 이렇게 소리 나요?' = 앱 노트의 실제 발음·규칙(T146k). 노트가 없으면 계산값 */
+  App.prototype.fillSound = function (inn, c) {
+    U.cardSound(c).catch(function () { return undefined; }).then(function (n) {
+      if (!inn.isConnected || n === undefined) return;
+      H.setSounds(inn.querySelector('[data-act="mean"]'), c, n);
+      var po = inn.querySelector('[data-act="pron-box"]'), pl = po && H.pronLine(c.ko, n, c);
+      if (po) { po.innerHTML = ''; if (pl) po.appendChild(pl); }
+    });
   };
   /** T146g 카드 뒷면 앱 노트: 선생님 설명(t3 = 한국어, 아니면 영어 설명) · 이렇게도 써요 · 예문(앱 예문 중 카드 예문과 다른 것 2개) */
   App.prototype.fillNote = function (box, c, t, onAny) {
     var self = this;
     U.cardNote(c).then(function (n) {
       if (!n || !box.isConnected) return;
-      var pb = box.closest && box.closest('[data-act="card"]'), po = pb && pb.querySelector('[data-act="pron-box"]');
-      if (po && (n.pr || n.w)) { var pl = H.pronLine(c.ko, n); po.innerHTML = ''; if (pl) po.appendChild(pl); }   // T146k 앱 노트의 실제 발음·규칙
       var stg = box.closest && box.closest('[data-act="card"]');
       if (n.k === 'pattern' && stg && !stg.querySelector('[data-act="pattern-tag"]')) stg.firstChild.insertBefore(el('span', { class: 'ptag', 'data-act': 'pattern-tag' }, U.tx('Grammar pattern', '문형', 2)), stg.firstChild.firstChild);
       var ko3 = (U.TIER[U.level()] || 0) >= 3, x = ko3 ? (n.x || n.xe) : (n.xe || n.x);
       if (x) box.appendChild(el('div', { class: 'cn-card', 'data-act': 'cn-explain' }, el('b', {}, L.tNote), U.structNode(x, x === n.x ? 'ko' : 'en')));   // T146zv 줄글 → 줄마다·나열은 목록
+      var fm = n.fm && (ko3 ? n.fm[0] || n.fm[1] : n.fm[1] || n.fm[0]);
+      if (fm) box.appendChild(el('div', { class: 'cn-card', 'data-act': 'cn-form' }, el('b', {}, L.tForm), U.structNode(fm, fm === n.fm[0] ? 'ko' : 'en')));   // 12/25 시끄럽다 → 시끄러워요
+      var exs = function (list, src) { return list.map(function (e) { return el('div', { class: 'cn-ex' }, self.markable(e[0], { cls: 'ex', task_id: t.task_id, where: 'card-example' }), U.romanNode(e[0], true), e[1] ? el('span', { class: 'small', lang: 'en' }, e[1]) : null, src && e[2] ? el('span', { class: 'cn-src', 'data-act': 'ex-src' }, e[2]) : null); }); };
+      var ex = (n.e || []).filter(function (e) { return e[0] !== c.example; }).slice(0, 2), shown = [c.example].concat(ex.map(function (e) { return e[0]; }));
+      if (ex.length) box.appendChild(el('div', { class: 'cn-card', 'data-act': 'cn-examples' }, el('b', {}, L.tEx), exs(ex)));
+      // 12/25 사전 예문 = 우리 예문과 따로, 출처를 작게 (card_notes.py dx)
+      var dx = (n.dx || []).filter(function (e) { return e && e[0] && shown.indexOf(e[0]) < 0; }).slice(0, 2);
+      if (dx.length) box.appendChild(el('div', { class: 'cn-card', 'data-act': 'cn-dict' }, el('b', {}, L.tDict), exs(dx, true)));
       // T146q (선생님 S4) 표현 = 뜻밖의 쓰임(p[5] 's') · 편한 말·줄임말('c') · 그 밖(자주 쓰는 표현) 따로 — card_notes.py phrase_kinds [기본안]
       [['s', L.tAlso, 'cn-phrases'], ['', L.tCommon, 'cn-common'], ['c', L.tCasual, 'cn-casual']].forEach(function (g) {
         var ps = (n.p || []).filter(function (p) { return (p[5] || '') === g[0]; }); if (!ps.length) return;
@@ -103,10 +119,14 @@
             p[2] ? self.markable(p[2], { cls: 'ex', task_id: t.task_id, where: 'card-example' }) : null, nu ? el('span', { class: 'small' }, nu) : null);
         })));
       });
-      var ex = (n.e || []).filter(function (e) { return e[0] !== c.example; }).slice(0, 2);
-      if (ex.length) box.appendChild(el('div', { class: 'cn-card', 'data-act': 'cn-examples' }, el('b', {}, L.tEx), ex.map(function (e) {
-        return el('div', { class: 'cn-ex' }, self.markable(e[0], { cls: 'ex', task_id: t.task_id, where: 'card-example' }), U.romanNode(e[0], true), e[1] ? el('span', { class: 'small', lang: 'en' }, e[1]) : null);
-      })));
+      // 12/25 (선생님 11:04~11:06) 헷갈리기 쉬운 말(cf) · 비슷한 말(nr, 쓰임이 갈리는 예문 np) · 반대말(op) — 단어 앱과 같은 자료, 없으면 칸이 안 보임
+      var why = function (ko, en) { var w = ko3 ? ko || en : en || ko; return w ? el('div', { class: 'cn-why' }, U.structNode(w, w === ko ? 'ko' : 'en')) : null; };
+      var word = function (ko, en) { return el('span', {}, el('span', { lang: 'ko', class: 'cn-k' }, ko), en ? el('span', { class: 'small', lang: 'en' }, ' ' + en) : null); };
+      if ((n.cf || []).length) box.appendChild(el('div', { class: 'cn-card', 'data-act': 'cn-mix' }, el('b', {}, L.tMix), n.cf.map(function (x) { return el('div', { class: 'cn-ph' }, word(x[0], x[1]), why(x[2], x[3])); })));
+      if ((n.nr || []).length) box.appendChild(el('div', { class: 'cn-card', 'data-act': 'cn-near' }, el('b', {}, n.nr.length > 1 ? U.tx('Similar words', '비슷한 말', 2) : U.tx('Similar word', '비슷한 말', 2)),
+        n.nr.map(function (x) { return el('div', { class: 'cn-ph' }, word(x[0]), why(x[1], x[2])); }),
+        n.np && n.np[0] ? el('div', { class: 'cn-ex' }, [n.np[0], n.np[1]].filter(Boolean).map(function (s) { return self.markable(s, { cls: 'ex', task_id: t.task_id, where: 'card-example' }); }), n.np[2] ? el('span', { class: 'small', lang: 'en' }, n.np[2]) : null) : null));
+      if ((n.op || []).length) box.appendChild(el('div', { class: 'cn-card', 'data-act': 'cn-opposite' }, el('b', {}, U.tx('Opposite', '반대말', 2)), el('div', { class: 'cn-ph' }, word(n.op.join(', ')))));
       if (onAny && box.childNodes.length) onAny();   // T146p 내용이 생겼을 때만 버튼을 보임
     });
   };
@@ -231,7 +251,7 @@
       else if (t._skipW && t._skipW[idx]) inn.appendChild(el('p', { class: 'hint1', 'data-act': 'skip-word-last' }, U.tx('This is the word you skipped. To stop here, tap ⋯ at the top and “Skip the rest of the words”.', '건너뛴 단어예요. 여기서 그만하려면 위의 ⋯ 에서 ‘남은 단어 건너뛰기’를 누르세요.')));
     } else {
       inn.appendChild(el('p', { class: 'mean' + (long(c.display) ? ' long' : ''), lang: 'ko', 'data-act': 'mean' }, H.formsNode(c)));   // T146q L4 두 꼴이면 꼴마다 소리 버튼
-      var rn = U.romanNode(H.cardForms(c).join(' / ')); if (rn) inn.appendChild(rn);
+      var rn = U.romanNode(H.shownForms(c).join(' / ')); if (rn) inn.appendChild(rn);
       inn.appendChild(wordEl);   // T146zo 영어 뜻은 한국어 아래
       var wh = inn.querySelector('[data-act="word-hint"]'); if (wh) inn.appendChild(wh);
       if (typedRes && typedRes.status !== 'correct' && typedRes.status !== 'close') inn.appendChild(el('div', { class: 'res bad res2', 'data-act': 'typed-wrong', style: { textAlign: 'left', width: '100%' } },   // 12/11 HW2 C3 틀림 = 두 줄(쓴 답 / 정답)
@@ -243,7 +263,7 @@
       // T146g 답을 본 뒤 = 플래시카드 앱 카드처럼 선생님 설명 · 이렇게도 써요 · 예문 (같은 데이터 web/cn)
       // T146k (R17) 발음·첫 예문·내 녹음은 보이고, 선생님 설명·예문 더 보기는 처음엔 닫힘(누르면 열림, 이 카드에서 연 것만 기억)
       var cnBox = el('div', { class: 'cn', 'data-act': 'card-note' });
-      [el('div', { class: 'pron-box', 'data-act': 'pron-box' }, H.pronLine(c.ko)), c.example ? this.exNode(c, t) : null,
+      [el('div', { class: 'pron-box', 'data-act': 'pron-box' }), c.example ? this.exNode(c, t) : null,
         rec ? U.player(URL.createObjectURL(rec.blob), { sec: rec.sec, act: 'my-rec' }) : null].filter(Boolean).forEach(function (x) { inn.appendChild(x); });
       var extra = [c.note ? U.structNode(c.note, null, 'small') : null, c.explain ? U.structNode(c.explain, null, 'small') : null, cnBox].filter(Boolean);
       // T146p 설명·예문이 하나도 없으면 버튼을 안 만듦(앱 노트가 늦게 오면 그때 보임) · 있으면 접힌 채
@@ -251,6 +271,7 @@
       var moreBtn = el('button', { class: 'more', type: 'button', hidden: has ? null : true, 'aria-expanded': String(!shut), 'data-act': 'more', onclick: function (e) { var o = body.hasAttribute('hidden'); if (o) body.removeAttribute('hidden'); else body.setAttribute('hidden', ''); t._more = o ? idx + 1 : null; e.currentTarget.setAttribute('aria-expanded', String(o)); } }, L.cnMore);
       inn.appendChild(moreBtn);
       inn.appendChild(body);
+      this.fillSound(inn, c);
       this.fillNote(cnBox, c, t, function () { moreBtn.removeAttribute('hidden'); });
       if (typedRes) {
         var rt = typedRes.status === 'correct' ? 3 : typedRes.status === 'close' ? 2 : 1;
@@ -275,11 +296,12 @@
     var self = this, c = t.cards[idx], inn = el('div', { class: 'in' }), stage = el('section', { class: 'center-stage learn-stage', 'data-act': 'card-show', 'data-card': c.item_id, 'data-count': pos + '/' + n }, inn);
     inn.appendChild(el('p', { class: 'clabel learn', 'data-act': 'card-label' }, U.isPattern(c) ? U.tx('New pattern', '새 문형', 2) : U.tx('New word', '새 단어', 2)));
     inn.appendChild(el('p', { class: 'mean' + (long(c.display) ? ' long' : ''), lang: 'ko', 'data-act': 'mean' }, H.formsNode(c)));
-    var rn = U.romanNode(H.cardForms(c).join(' / ')); if (rn) inn.appendChild(rn);
+    var rn = U.romanNode(H.shownForms(c).join(' / ')); if (rn) inn.appendChild(rn);
     var cen = U.cardEn(c);
     inn.appendChild(el('div', { class: 'word after' + (long(cen) ? ' long' : ''), lang: 'en', 'data-act': 'show-en' }, cen));
     if (c.hint) inn.appendChild(el('p', { class: 'hint1 whint', 'data-act': 'word-hint', lang: 'en' }, c.hint));
-    inn.appendChild(el('div', { class: 'pron-box', 'data-act': 'pron-box' }, H.pronLine(c.ko)));
+    inn.appendChild(el('div', { class: 'pron-box', 'data-act': 'pron-box' }));
+    this.fillSound(inn, c);
     if (c.example) inn.appendChild(this.exNode(c, t));
     foot.appendChild(B(L.next, 'pri', function () { var sh = t._sh; sh[idx] = 1; U.store.set(shk, sh); self.render(); }, { 'data-act': 'show-next' }));
     return stage;
@@ -525,6 +547,20 @@
     inn.appendChild(this.diagNode(t, function () { if (self.view === 'task' && self.cur === t.task_id) self.render(); }));
     return stage;
   };
+  /** 12/25 단어 카드에 선생님이 다신 글 = 낱말 + 글(목소리). 전에는 카드 화면 어디에도 안 보였음. 확인 중(선생님이 다시 거둔 것)은 빼고, 없으면 null */
+  App.prototype.cardNotes = function (t) {
+    var self = this, rows = (t.steps || []).filter(function (s) { return H.stepSaid(s); }); if (!rows.length) return null;
+    return el('div', { class: 'cnotes', 'data-act': 'card-notes' }, rows.map(function (s) {
+      var c = (t.cards || []).filter(function (x) { return 'c:' + x.item_id === s.step_id; })[0];
+      return el('div', { class: 'cnote', 'data-act': 'card-said', 'data-step': s.step_id }, c ? el('p', { class: 'cnote-w' }, el('b', { lang: 'ko' }, H.shownForms(c).join(' / ')), el('span', { class: 'small', lang: 'en' }, U.cardEn(c))) : null,
+        s.sub.feedback.map(function (f) { return self.feedbackBox(f); }));
+    }));
+  };
+  App.prototype.notesStage = function (t, foot) {
+    var self = this;
+    foot.appendChild(B(L.next, 'pri', function () { self.nextTask(); }, { 'data-act': 'next' }));
+    return el('section', { class: 'center-stage flow', 'data-act': 'notes-stage' }, el('div', { class: 'in' }, this.cardNotes(t)));
+  };
   /* 끝난 문항: 결과·모범 답·선생님 의견 + 「다음」 */
   App.prototype.doneStage = function (t, foot) {
     var self = this, inn = el('div', { class: 'in' }), stage = el('section', { class: 'center-stage' + (t.type === 'cards' ? '' : ' flow'), 'data-act': 'done-stage' }, inn);
@@ -534,6 +570,7 @@
       var pn0 = t.type === 'cards' ? null : this.promptNode(t); if (pn0) inn.appendChild(pn0);
       if (t._idk) { var mb0 = this.modelBox(t); if (mb0 && mb0.childNodes.length) inn.appendChild(mb0); foot.appendChild(B(L.redo, 'ghost txt', function () { t._idk = 0; self.unskipTask(t); }, { 'data-act': 'redo' })); foot.appendChild(B(L.next, 'pri', function () { self.nextTask(); }, { 'data-act': 'next' })); return stage; }   // 12/24 모르겠어요 → 답을 보고 넘어감
       inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'skipped-note' }, L.skippedNote));
+      var cn0 = t.type === 'cards' && this.cardNotes(t); if (cn0) inn.appendChild(cn0);
       foot.appendChild(B(L.redo, 'pri', function () { self.unskipTask(t); }, { 'data-act': 'redo' }));
       foot.appendChild(B(L.next, '', function () { self.nextTask(); }, { 'data-act': 'next' }));
       (t.card_feedback || []).forEach(function (f) { inn.appendChild(self.feedbackBox(f)); });
@@ -541,6 +578,7 @@
     } else if (t.type === 'cards') {
       inn.appendChild(el('div', { class: 'big-ok' }, ic('check')));
       inn.appendChild(el('p', { class: 'prompt2' }, t.cards.length + ' ' + L.cardsDone));
+      var cn1 = this.cardNotes(t); if (cn1) inn.appendChild(cn1);
     } else if (t.type === 'diag') {   // T154b 맞고 틀림은 안 보임
       inn.appendChild(el('div', { class: 'big-ok' }, ic('check')));
       inn.appendChild(el('p', { class: 'prompt2', 'data-act': 'diag-done' }, U.tx('Thank you! ' + t.steps.length + ' questions done.', '고마워요! ' + t.steps.length + '문항 끝.')));

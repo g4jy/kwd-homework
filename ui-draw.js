@@ -345,7 +345,7 @@
   /** T146zc (선생님 11/02 학생) 로마자 = 한국어가 보이는 모든 칸. 칸마다 romanNode 를 붙이지 않고 화면에 붙는 글을 한 번에 봄(MutationObserver).
    *  ① lang="ko" 칸(가장 바깥) = 아래 작은 줄(지문은 줄마다), 짧은 inline 칸은 뒤에 (…) ② 영어 글 속 한글(선생님 설명·꼴 안내) = 한글 덩어리 뒤 (…)
    *  뺌 = 입력칸·첫 글자 힌트·발음 [ ]·채점 diff·버튼·위아래 줄·설정 미리 보기·이미 로마자 짝이 있는 칸. 끄면 아무것도 안 함(다음 그리기 때 사라짐). */
-  var RZ_SKIP = 'input,textarea,select,script,style,.roman,[data-act="ko-hint"],[data-act="pron"],[data-act="pron-box"],[data-act="pron-note"],.diff,.lprev,[data-act="lang-preview"],.bar-top,.foot,.pvbar,.sheet,[data-noroman],[data-act="hub-homework"]';
+  var RZ_SKIP = 'input,textarea,select,script,style,.roman,[data-act="ko-hint"],[data-act="pron"],[data-act="pron-box"],[data-act="pron-note"],[data-act="form-pron"],.diff,.lprev,[data-act="lang-preview"],.bar-top,.foot,.pvbar,.sheet,[data-noroman],[data-act="hub-homework"]';
   var RZ_HG = /[가-힣]/, RZ_RUN = /[가-힣]+(?:\s+[가-힣]+)*/g;
   var rzDone = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
   function rzSpan(r, cls) { return U.el('span', { class: 'roman ' + cls, lang: 'ko-Latn', 'data-act': 'roman' }, r); }
@@ -427,6 +427,14 @@
       var best = list.map(function (n) { var e = String(n.en || '').toLowerCase(); return [ws.filter(function (w) { return e.indexOf(w) >= 0; }).length, n]; })
         .sort(function (a, b) { return b[0] - a[0]; })[0];
       return best[0] > 0 ? best[1] : null;
+    });
+  };
+  /** 12/25 카드의 발음에 쓸 노트: 뜻이 맞는 노트가 없어도 같은 글자의 노트가 모두 같은 소리면 그 소리(소리는 뜻이 아니라 글자를 따름). 자료 조각을 못 받으면 undefined → 셈이 틀릴 수 있어 발음을 안 보임 */
+  U.cardSound = function (c) {
+    var ko = String(c.ko || '').trim(), k = U.cnKey(ko);
+    return U.cardNote(c).then(function (n) {
+      if (n) return n;
+      return CN[k] ? CN[k].then(function (d) { var L = d[ko] || []; return L.length && L[0].pr && L.every(function (x) { return x.pr === L[0].pr; }) ? { pr: L[0].pr, w: L[0].w } : null; }) : undefined;
     });
   };
   /** T146j 카드 예문 영어(tools/ex_en.py → web/xe/<nn>.json {예문: 영어}) → Promise(문자열 또는 '') */

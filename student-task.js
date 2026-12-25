@@ -184,16 +184,31 @@
     });
     setTimeout(function () { res.classList.add('on'); }, tt + 100 * d);
   }
-  function pronLine(text, note) {
-    if (!window.Pron) return null;
-    var P = window.Pron, ko = String(text || '').split('/')[0].trim().replace(/[?!.]+$/, ''), p = P.pron(ko), pr = note && note.pr ? note.pr.replace(/[?!.]+$/, '') : p.text;
-    if (pr.length !== ko.length && p.text.length === ko.length) pr = p.text;   // T146zv 노트 발음이 다른 꼴(배웅하다 → [배웅])이거나 띄어쓰기를 붙였으면 이 낱말 계산값으로
-    var ids = (note && note.w ? note.w : p.rules.map(P.ruleId)).filter(function (x, i, a) { return x && P.RULES[x] && a.indexOf(x) === i; });
+  function baseKo(text) { return String(text || '').split('/')[0].trim().replace(/[?!.]+$/, ''); }
+  /** 단어 앱 노트의 발음이 사전과 다른 낱말(pron.js KNOWN)이면 노트의 발음·규칙을 안 씀. 구는 단어마다 사전과 견준 소리(pron.js look)와 같을 때만 씀 */
+  function soundNote(ko, note) {
+    var P = window.Pron, K = P.KNOWN && P.KNOWN[ko], r; if (!note || !note.pr) return note;
+    if (/ /.test(ko) && !K) { r = P.pron(ko); return r.sure && r.text === note.pr.replace(/[?!.]+$/, '') ? note : null; }
+    return K && note.pr !== K ? null : note;
+  }
+  function baseSound(ko, note, verb) {   // 이 낱말의 실제 소리: 사전(KNOWN) > 앱 노트의 발음 > 계산값. 카드(verb 를 줌)는 계산이 확실하지 않으면 ''
+    var r = window.Pron.pron(ko), t = r.text, pr = note && note.pr ? note.pr.replace(/[?!.]+$/, '') : '';
+    if (window.Pron.KNOWN && window.Pron.KNOWN[ko]) return window.Pron.KNOWN[ko];
+    if (pr && (pr.length === ko.length || t.length !== ko.length)) return pr;   // T146zv 노트 발음이 다른 꼴(배웅하다 → [배웅])이거나 띄어쓰기를 붙였으면 이 낱말 계산값으로
+    if (verb !== undefined && r.sure === false) return '';
+    var st = (verb || / /.test(ko)) && /다$/.test(ko) && ko.length > 1 ? (ko.charCodeAt(ko.length - 2) - 0xAC00) % 28 : 0;   // 12/25 계산이 모르는 것: 동사·형용사 어간 받침 ㄴㅁㄻ 뒤의 '다'는 [따] (신다 [신따])
+    return ['ㄴ', 'ㅁ', 'ㄻ'].indexOf(JONG_[st]) >= 0 && /다$/.test(t) ? t.slice(0, -1) + '따' : t;
+  }
+  function pronLine(text, note, c) {   // c = 단어 카드: 발음 [..]이 낱말 옆에 이미 있으면(formsNode) 여기는 '왜?' 단추만 · 설정에서 발음을 끄면 없음
+    if (!window.Pron || (c && !U.showPron())) return null;
+    var P = window.Pron, ko = baseKo(text), p = P.pron(ko), side = !!c && soundBeside(c), pr; note = soundNote(ko, note); pr = baseSound(ko, note, c ? yoOf(c) : undefined);
+    if (!pr) return null;
+    var ids = (note && note.w ? note.w : P.KNOWN && P.KNOWN[ko] && pr !== p.text ? ['other'] : p.rules.map(P.ruleId)).filter(function (x, i, a) { return x && P.RULES[x] && a.indexOf(x) === i; });
     if (pr === ko && !ids.length) return null;
-    var line = el('div', { class: 'pron', 'data-act': 'pron' }, el('span', { lang: 'ko' }, '[' + pr + ']'), note && note.pn ? el('span', { class: 'small', lang: 'ko', 'data-act': 'pron-note' }, ' ' + note.pn) : null);   // T146u M2 '[머딛따]도 표준 발음이에요.'
+    var line = el('div', { class: 'pron', 'data-act': 'pron' }, side ? null : el('span', { lang: 'ko' }, '[' + pr + ']'), note && note.pn ? el('span', { class: 'small', lang: 'ko', 'data-act': 'pron-note' }, ' ' + note.pn) : null);   // T146u M2 '[머딛따]도 표준 발음이에요.'
     var wc = note && note.wc && note.wc.length ? note.wc : P.changes ? P.changes(ko, pr) : [], wl = note && note.wl || [];   // T146zv wc 없는 카드도 글자↔소리 비교로 움직임
     var anim = !!(wc.length && ko.length === pr.length);
-    if (!ids.length && !anim) return line;
+    if (!ids.length && !anim) return line.childNodes.length ? line : null;
     var panel = el('div', { class: 'why2', hidden: true, 'data-act': 'pron-panel' });
     if (anim) { panel.appendChild(whyStage(ko, wl)); panel.appendChild(el('div', { class: 'res', lang: 'ko', 'aria-live': 'polite' }, '[' + pr + ']')); }
     ids.forEach(function (id) { var R = P.RULES[id]; panel.appendChild(el('div', { class: 'pron-why', 'data-act': 'pron-why', 'data-rule': id }, el('p', {}, U.tx(R[1], R[0], 3)), R[2] ? el('p', { class: 'pron-ex', lang: 'ko' }, U.tx('e.g. ', '예: '), R[2]) : null)); });   // T146zv 규칙 한 줄 + 예 한 줄(줄글 0)
@@ -207,11 +222,49 @@
     line.appendChild(wb); line.appendChild(panel);
     return line;
   }
+  /* 12/25 (선생님 11:04~11:06) 카드 머리 = 기본형 크게 + 해요체 작게(읽다 / 읽어요), 글자와 소리가 다르면 꼴마다 [익따] 작게 */
+  /** 이 카드의 해요체(동사·형용사만): 표시 둘째 칸, 표시가 한 꼴이면 card.yo. 명사의 yo('취미' → '취미가 같아요')는 아님 */
+  function yoOf(c) {
+    var f = cardForms(c), k = String(f[0] || '').trim(), y = f.length > 1 ? f[1] : String(c.yo || '').split(' / ')[0].trim();
+    return /다$/.test(k) && /요$/.test(y) && y.indexOf(k) !== 0 ? y : '';
+  }
+  /** 지금 화면에 보일 꼴들 = cardForms + 해요체 (설정에서 해요체를 끄면 뺌) */
+  function shownForms(c) {
+    var f = cardForms(c), y = yoOf(c); if (!y) return f;
+    return U.showYo() ? (f.length > 1 ? f : [f[0], y]) : f.filter(function (x) { return x !== y; });
+  }
+  /** 발음을 낱말 옆에 붙일 수 있는 카드(보이는 글 = 한국어 꼴 그대로). '하나 → 한' · '와/과' · 문형('-고 싶다')은 옛 줄(pronLine) */
+  function soundBeside(c) {
+    var f = cardForms(c), d = String(c.display || '').trim();
+    return /^[가-힣 ]+[?!.]*$/.test(f[0]) && (f.length > 1 || !d || d === String(c.ko || '').trim());
+  }
+  /** 한 꼴의 소리(글자와 같으면 ''). 해요체는 계산값인데, 기본형과 같은 앞 글자는 기본형의 소리를 따름(실수하다 [실쑤하다] → 실수해요 [실쑤해요]) */
+  function soundOf(c, x, note) {
+    var t = baseKo(x), k = baseKo(cardForms(c)[0]), y = yoOf(c), s;
+    if (k !== baseKo(c.ko)) note = null;   // 노트의 발음은 c.ko 의 것
+    note = soundNote(k, note);
+    if (!window.Pron || !/^[가-힣 ]+$/.test(t)) return '';
+    if (t === k) s = baseSound(t, note, y);
+    else {
+      if (window.Pron.KNOWN && window.Pron.KNOWN[t]) return window.Pron.KNOWN[t];
+      var r = window.Pron.pron(t, k, baseSound(k, note, y));   // 기본형의 소리를 모르면('') 해요체도 모름
+      if (r.sure === false) return '';
+      s = r.text;
+    }
+    return s && s !== t ? s : '';
+  }
+  /** 낱말 옆 발음 칸을 채움(note = 앱 노트 또는 null). 노트가 온 뒤에 부름 → 계산값이 잠깐 보였다 바뀌지 않음 */
+  function setSounds(root, c, note) {
+    if (!root) return;
+    [].forEach.call(root.querySelectorAll('[data-act="form-pron"]'), function (sp) { var s = U.showPron() && soundOf(c, sp.getAttribute('data-ko'), note); sp.textContent = s ? '[' + s + ']' : ''; });
+  }
   /* T146q L4 두 꼴 카드(계획하다 / 계획해요) = 꼴마다 소리 버튼 하나씩, 늘 보임. 녹음 없는 꼴은 흐린 버튼 + 누르면 '준비 중' */
   function formsNode(c) {
-    var f = cardForms(c);
-    if (f.length < 2) return el('span', {}, c.display || c.ko, ' ', speakBtn(f));
-    return el('span', { class: 'forms', 'data-act': 'forms' }, f.map(function (x, i) { return el('span', { class: 'form1', 'data-form': String(i) }, i ? el('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null, x, ' ', speakBtn([x])); }));
+    var f = shownForms(c), side = soundBeside(c);
+    function pr1(x) { return side ? el('span', { class: 'pr1', lang: 'ko', 'data-act': 'form-pron', 'data-ko': x }) : null; }
+    function spk(l) { return el('span', { class: 'spk' }, speakBtn(l)); }   // 소리 단추 + 속도 알약은 줄이 넘어가도 함께
+    if (f.length < 2) return el('span', {}, cardForms(c).length > 1 ? f[0] : c.display || c.ko, ' ', pr1(f[0]), ' ', spk(f));
+    return el('span', { class: 'forms', 'data-act': 'forms' }, f.map(function (x, i) { return el('span', { class: 'form1', 'data-form': String(i) }, i ? el('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null, x, ' ', pr1(x), ' ', spk([x])); }));
   }
 
 
@@ -269,6 +322,9 @@
     return el('div', { class: 'res ok', style: { marginTop: '10px' }, 'data-act': 'mission-report' }, el('div', { class: 'tiny' }, U.tx('Mission report', '미션 결과')),
       row('✓', U.tx('Used well', '잘 썼어요'), r.used), row('△', U.tx('Tried — small error', '써 봤어요 (작은 실수)'), r.tried), row('○', U.tx('Not tried yet', '아직 안 썼어요'), r.not_tried), row('•', U.tx('Other', '그 밖'), r.other));
   }
+  /** 12/25 선생님 글이 달린 단계 · 문항인가 (새 피드백 띠가 데려갈 곳 = 서버 previous.feedback 이 세는 것과 같은 글) */
+  function stepSaid(s) { return !!(s && s.sub && !isWaiting(s.sub) && (s.sub.feedback || []).length); }
+  function teacherSaid(t) { return (t.steps || []).some(stepSaid) || (t.card_feedback || []).length > 0; }
   App.prototype.feedbackBox = function (f) {
     var self = this, box = el('div', { class: 'fb', 'data-act': 'card-feedback' }, el('div', { class: 'row' }, el('b', {}, U.tx('Dongjae', '선생님')), f.score5 ? U.stars(f.score5) : null),
       (f.tags || []).length ? el('div', { class: 'tags', style: { margin: '4px 0' } }, f.tags.map(function (x) { return el('span', { class: 'chip k' }, x); })) : null,
@@ -977,7 +1033,8 @@
     var rec = t._rec && t._rec.idx === idx ? t._rec.r : null;
     if (phase === 'back') {
       flash.appendChild(el('div', { class: 'back', lang: 'ko' }, formsNode(c), U.romanNode(c.ko)));
-      var pl = pronLine(c.ko); if (pl) flash.appendChild(pl);
+      var pb = el('div', { 'data-act': 'pron-box' }); flash.appendChild(pb);
+      U.cardSound(c).catch(function () { return undefined; }).then(function (n) { if (n === undefined) return; setSounds(flash, c, n); var pl = pronLine(c.ko, n, c); if (pl) pb.appendChild(pl); });
       if (typedRes) flash.appendChild(el('div', { class: 'res ' + (typedRes.status === 'correct' ? 'ok' : typedRes.status === 'close' ? 'close' : 'bad'), style: { textAlign: 'left' } }, 'You typed: ', U.diffNode(typedRes.text, typedRes.target)));
       if (typedRes && typedRes.pd) flash.appendChild(U.posLine(typedRes.pd));   // T090b
       if (typedRes && typedRes.cf) flash.appendChild(U.cfLine(typedRes.cf, c._nu, cardForms(c)[0] || c.ko));   // T130c
@@ -1082,7 +1139,7 @@
   };
 
 
-    if (C.H) Object.assign(C.H, { isWaiting: isWaiting, scene: scene, missionReport: missionReport, docParts: docParts, docHow: docHow, qBox: qBox, cueOf: cueOf, cueNode: cueNode, koTarget: koTarget, litNode: litNode, fbNode: fbNode, formsNode: formsNode, speakBtn: speakBtn, ttsFind: ttsFind, pronLine: pronLine, cardForms: cardForms });
+    if (C.H) Object.assign(C.H, { isWaiting: isWaiting, scene: scene, missionReport: missionReport, docParts: docParts, docHow: docHow, qBox: qBox, cueOf: cueOf, cueNode: cueNode, koTarget: koTarget, litNode: litNode, fbNode: fbNode, formsNode: formsNode, setSounds: setSounds, stepSaid: stepSaid, teacherSaid: teacherSaid, shownForms: shownForms, speakBtn: speakBtn, ttsFind: ttsFind, pronLine: pronLine, cardForms: cardForms });
   }
   window.__kwdTaskInstall = install;
   if (window.__kwdInstallTask) window.__kwdInstallTask(install);

@@ -26,7 +26,7 @@
       skipWord: 'Skip this word', skipAll: 'Skip the rest of the words', skipAllQ: 'Skip the rest of the words?', skipAllNote: '{n} words are left. You can come back any time from the list: “Skipped · Try again”.',
       skipAllOk: 'Skip all', redo: 'Try again', skippedRedo: 'Skipped · Try again', settings: 'Settings', ansEn: 'Answering in English', langQ: 'How much Korean on the screen?',
       langNote: 'Words and sentences you study are always in Korean.', ansNote: 'Used for “Translate to English” and question meanings. You can change it on each question too.',
-      typeNote: 'Type the Korean word before you see the answer.', cnMore: 'Teacher’s note · more examples', tNote: 'Teacher’s note', tAlso: 'Surprising uses', tCommon: 'Common phrases', tCasual: 'Casual Korean', tEx: 'More examples', roman: 'Show romanization (ikda)', romanNote: 'Turn it off once Hangul feels easy.', recOk: 'Recorded — tap Show answer when ready',
+      typeNote: 'Type the Korean word before you see the answer.', cnMore: 'Teacher’s note, examples and more', tForm: 'How it changes', tDict: 'From the dictionary', tMix: 'Easy to mix up', tNote: 'Teacher’s note', tAlso: 'Surprising uses', tCommon: 'Common phrases', tCasual: 'Casual Korean', tEx: 'More examples', roman: 'Show romanization (ikda)', romanNote: 'Turn it off once Hangul feels easy.', wordCards: 'Word cards', showYo: 'Show 해요 form (타다 / 타요)', showPron: 'Show pronunciation [익따]', recOk: 'Recorded — tap Show answer when ready',
       introT: 'Before you start', introOnce: 'You will see this only once.', start: 'Start', guardian: 'A parent or guardian has read this and agrees.',
       intro: ['Homework comes once a day, about {m} minutes. Do the items in any order.', 'You will speak (record your voice) and write Korean by hand, on screen or on paper with a photo.', 'Don’t understand something? Tap it and send it to Dongjae.', 'Only Dongjae sees your work. An AI drafts the checking and Dongjae approves it before you see it.', 'Recordings and handwriting photos are deleted after 90 days. Your scores stay.'],
       g: { preview: 'Before class', words: 'Words', ko_en: 'Translate to English', en_ko: 'Translate to Korean', qa: 'Speaking', sentence: 'Sentences', reading: 'Reading', listen: 'Listening', feedback: 'From last class', check: 'Quick check' } },
@@ -43,14 +43,14 @@
       skipWord: '이 단어 건너뛰기', skipAll: '남은 단어 건너뛰기', skipAllQ: '남은 단어를 건너뛸까요?', skipAllNote: '남은 단어 {n}개를 건너뛰어요. 목록의 ‘건너뜀 · 다시 하기’로 언제든 돌아올 수 있어요.',
       skipAllOk: '전체 건너뛰기', redo: '다시 하기', skippedRedo: '건너뜀 · 다시 하기', settings: '설정', ansEn: '영어로 답하는 방식', langQ: '화면에 한국어를 얼마나 쓸까요?',
       langNote: '공부하는 단어와 문장은 언제나 한국어예요.', ansNote: '‘영어로 옮기기’와 질문 뜻 쓰기에 써요. 문항마다 바꿀 수도 있어요.',
-      typeNote: '답을 보기 전에 한국어 단어를 타자로 써요.', cnMore: '선생님 설명 · 예문 더 보기', tNote: '선생님 설명', tAlso: '뜻밖의 쓰임', tCommon: '자주 쓰는 표현', tCasual: '편한 말 · 줄임말', tEx: '예문 더 보기', roman: '로마자 보기 (ikda)', romanNote: '한글이 익숙해지면 끄는 게 좋아요.', recOk: '녹음했어요 — 준비되면 답 보기를 누르세요',
+      typeNote: '답을 보기 전에 한국어 단어를 타자로 써요.', cnMore: '선생님 설명, 예문, 더 보기', tForm: '이렇게 바뀌어요', tDict: '사전 예문', tMix: '헷갈리기 쉬운 말', tNote: '선생님 설명', tAlso: '뜻밖의 쓰임', tCommon: '자주 쓰는 표현', tCasual: '편한 말 · 줄임말', tEx: '예문 더 보기', roman: '로마자 보기 (ikda)', romanNote: '한글이 익숙해지면 끄는 게 좋아요.', wordCards: '단어 카드', showYo: '해요체 함께 보기 (타다 / 타요)', showPron: '발음 보기 [익따]', recOk: '녹음했어요 — 준비되면 답 보기를 누르세요',
       introT: '시작하기 전에', introOnce: '이 화면은 한 번만 나와요.', start: '시작하기', guardian: '보호자(부모님)가 읽고 동의했어요.',
       intro: ['숙제는 하루 한 번, 약 {m}분이에요. 순서는 자유예요.', '소리 내어 말하고(녹음), 한국어는 손으로 써요. 화면에 쓰거나 종이에 쓰고 사진을 찍어요.', '모르는 것이 있으면 눌러서 선생님께 보내요.', '숙제는 선생님만 봐요. AI가 먼저 채점하고, 선생님이 확인한 뒤에 보여요.', '녹음과 손글씨 사진은 90일 뒤에 지워져요. 점수는 남아요.'],
       g: { preview: '예습', words: '단어', ko_en: '영어로 옮기기', en_ko: '한국어로 옮기기', qa: '말하기', sentence: '문장', reading: '읽기', listen: '듣기', feedback: '지난 수업', check: '실력 확인' } }
   };
   /* T146a 4단계 언어 (플래시카드 앱과 같음): 1 = 버튼 · 2 = 제목 · 3 = 설명. 고른 단계 이상인 말만 한국어 */
   var T1 = 'go next done show again got retry back close say stop check start skip hint more keep restOk unskip redo skipWord skipAll skipAllOk on off'.split(' ');
-  var T2 = 'cnMore tNote tAlso tCommon tCasual tEx today prog menu settings lang writing typeCards remind ansEn g newW revW cardsN skipped skippedRedo yours model text ls qs streak known week weeks allDone empty busy rest restPlanned pad paper typing explained comments notDone'.split(' ');
+  var T2 = 'cnMore tForm tDict tMix tNote tAlso tCommon tCasual tEx today prog menu settings lang writing wordCards showYo showPron typeCards remind ansEn g newW revW cardsN skipped skippedRedo yours model text ls qs streak known week weeks allDone empty busy rest restPlanned pad paper typing explained comments notDone'.split(' ');
   function tierOf(k) { return T1.indexOf(k) >= 0 ? 1 : T2.indexOf(k) >= 0 ? 2 : 3; }
   function mkL() { var n = U.TIER[U.level()] || 0, o = {}; Object.keys(S.en).forEach(function (k) { o[k] = n >= tierOf(k) ? S.ko[k] : S.en[k]; }); return o; }
   function setL() {   // 화면 언어가 바뀌면 이미 불러 온 문항·진척 함수도 새 글을 보게 (그 파일은 L 을 그때 값으로 받음)
@@ -132,14 +132,24 @@
     var d = this.data || {};
     if (this.dayOverride) return false;
     var sn = fbSeen();   // T125b 이미 본 선생님 코멘트는 다시 열어도 알림 점 안 띄움(선생님 11/10)
-    return !!((d.unread_notifs || []).length || (d.marks || []).some(function (m) { return m.status === 'approved' && !sn[mKey(m)]; }) || (d.previous || []).some(function (p) { return fbN(p) && !sn[pKey(p)]; }));
+    return !!((d.unread_notifs || []).length || (d.marks || []).some(function (m) { return m.status === 'approved' && !sn[mKey(m)]; }) || (d.previous || []).some(function (p) { return fbNew(p).any; }));
   };
   /* T125b 선생님 코멘트: 본 것 기억(hw_fb_seen) + 학생이 고정한 것(hw_fb_pin, 홈 위 작은 줄). 이 기기만, 서버 0 */
   function pKey(p) { return 'p:' + p.dayset_id + ':' + p.feedback + (p.feedback_ai ? ':a' + p.feedback_ai : ''); }   // 04-16 AI 몫이 없으면 옛 열쇠 그대로
   function fbN(p) { return (p.feedback || 0) + (p.feedback_ai || 0); }   // 04-16 선생님 글 + 공개된 AI 피드백(서버 TODAY_AI_FB 켜짐일 때만 옴)
   function mKey(m) { return 'm:' + (m.mark_id || m.id || m.text); }
   function fbSeen() { return U.store.get('hw_fb_seen', {}); }
-  function fbSeeAll(d) { var sn = fbSeen(); (d.previous || []).forEach(function (p) { if (fbN(p)) sn[pKey(p)] = 1; }); (d.marks || []).forEach(function (m) { if (m.status === 'approved') sn[mKey(m)] = 1; }); U.store.set('hw_fb_seen', sn); }
+  /** 12/25 안 본 글이 있나 {t: 선생님 글, a: AI 확인, any}. 서버가 마지막 글의 때(fb_at · ai_at)를 주면 본 때와 견줌 → 다시 푼 답에 새 글을 달아 수가 같아도 뜨고, 본 글은 다른 답이 확인돼도 다시 안 뜸.
+   *  때를 안 주는 서버(옛 판, 스위치 꺼짐)면 전과 똑같이 세트 + 답글 수. 때를 처음 받은 날 = 그 수로 이미 본 글은 본 것으로 옮겨 적음 */
+  function fbNew(p) {
+    var sn = fbSeen(), t = 't:' + p.dayset_id, a = 'a:' + p.dayset_id;
+    if (!p.fb_at && !p.ai_at) { var u = !!fbN(p) && !sn[pKey(p)]; return { t: u && !!p.feedback, a: u && !p.feedback, any: u }; }
+    if (p.fb_at && !sn[t] && sn['p:' + p.dayset_id + ':' + p.feedback]) { sn[t] = p.fb_at; U.store.set('hw_fb_seen', sn); }
+    var nt = !!p.feedback && !(sn[t] >= p.fb_at), na = !!p.feedback_ai && !(sn[a] >= p.ai_at);
+    return { t: nt, a: na, any: nt || na };
+  }
+  function fbMark(sn, p) { if (p.fb_at) sn['t:' + p.dayset_id] = p.fb_at; if (p.ai_at) sn['a:' + p.dayset_id] = p.ai_at; sn[pKey(p)] = 1; if (p.fb_at) sn['p:' + p.dayset_id + ':' + p.feedback] = 1; }
+  function fbSeeAll(d) { var sn = fbSeen(); (d.previous || []).forEach(function (p) { if (fbN(p)) fbMark(sn, p); }); (d.marks || []).forEach(function (m) { if (m.status === 'approved') sn[mKey(m)] = 1; }); U.store.set('hw_fb_seen', sn); }
   function fbPins() { return U.store.get('hw_fb_pin', []); }
   function fbPin(p, on) { var l = fbPins().filter(function (x) { return x.d !== p.dayset_id; }); if (on) l.unshift({ d: p.dayset_id, ld: p.local_date, n: p.feedback || p.feedback_ai || 0 }); U.store.set('hw_fb_pin', l.slice(0, 3)); }
 
@@ -183,14 +193,14 @@
     if (this._wantTodo) { this._wantTodo = false; this.view = 'todo'; }
     if (this.view === 'todo') return this.renderTodo();
     if (this.view === 'nextwait' && this._nextBusy) return this.root.querySelector('[data-act="next-loading"]') ? null : this.waitNext();   // 11/23 다음 과제 받는 중에는 다른 다시 그리기가 화면을 덮지 않음
-    if (this.view === 'task' && this.task(this.cur)) return this.renderTask();
+    if (this.view === 'task' && this.task(this.cur)) { var tk = this.renderTask(); this.fbShown(); return tk; }
     if (this.view === 'complete' && allDone(this.day)) return this.renderComplete();
     if (this.view === 'progress' && this._prog) return this.drawProgress(this._prog);
     if (this.view === 'settings') return this.renderSettings();
     if (this.view === 'langs') return this.renderLangs();
     this.view = 'list'; this.open = null;
     if (this.restorePos()) return;   // T146zb 허브에서 돌아오면 하던 문항
-    var out = this.renderList(); this.hello(); return out;
+    var out = this.renderList(); this.hello(); this.fbGo(); return out;
   };
   /* T146t 처음 열 때·업데이트 뒤 한 번: 짧은 인사 + 화면 언어 안내 (기본 = 영어). 알겠어요 = 그대로 · 설정할게요 = 언어 칸으로 */
   var HELLO_V = '2026-10-31';
@@ -354,13 +364,13 @@
       earlier.length ? el('button', { class: 'linkbtn', type: 'button', 'data-act': 'todo-link', 'data-n': String(earlier.length), onclick: function () { self.openTodo(); } },
         U.tx('Earlier homework: ' + earlier.length + (earlier.length === 1 ? ' day' : ' days') + ' · What to do first', '지난 과제 ' + earlier.length + '일 · 무엇부터 할까요', 2)) : null));
     if (!this.dayOverride) {
-      var snFb = fbSeen(), unreadPrev = (d.previous || []).filter(function (p) { return fbN(p) && !snFb[pKey(p)]; }), tchN = unreadPrev.filter(function (p) { return p.feedback; }).length;
+      var unreadPrev = (d.previous || []).filter(function (p) { return fbNew(p).any; }), tchP = unreadPrev.filter(function (p) { return fbNew(p).t; }), tchN = tchP.length;
       if (unreadPrev.length) {
-        var topPrev = unreadPrev.filter(function (p) { return p.feedback; })[0] || unreadPrev[0], fbAns = unreadPrev.reduce(function (a, p) { return a + (p.feedback || 0); }, 0);
-        scr.appendChild(el('button', { class: 'fb-banner', type: 'button', 'data-act': 'fb-unread-banner', 'data-kind': tchN ? 'teacher' : 'ai', onclick: function () { self.dayOverride = topPrev.dayset_id; self.view = 'list'; self.load(true); } },
+        var topPrev = tchP[0] || unreadPrev[0], fbAns = tchP.reduce(function (a, p) { return a + (p.feedback || 0); }, 0), aiAns = unreadPrev.reduce(function (a, p) { return a + (p.feedback_ai || 0); }, 0);
+        scr.appendChild(el('button', { class: 'fb-banner', type: 'button', 'data-act': 'fb-unread-banner', 'data-kind': tchN ? 'teacher' : 'ai', onclick: function () { self.openFb(topPrev, !tchN && !!topPrev.feedback); } },
           el('span', { class: 'fb-b-ic', 'aria-hidden': 'true' }, ic('check')),
           el('span', { class: 'fb-b-t' }, tchN ? U.tx('Dongjae checked ' + fbAns + (fbAns === 1 ? ' answer' : ' answers'), '선생님이 답 ' + fbAns + '개를 봤어요', 2)
-            : U.tx('Your answers were checked (' + unreadPrev.length + ')', '답 확인이 끝났어요 (' + unreadPrev.length + '건)', 2),
+            : U.tx('Your answers were checked (' + aiAns + ')', '답 확인이 끝났어요 (' + aiAns + '개)', 2),   // 12/25 날 수가 아니라 답 수 · 글이 화면에 나오면 본 것으로 적음(fbDone. 전: 메뉴를 열어야 띠가 없어짐)
             el('span', { class: 'fb-b-d', 'data-act': 'fb-banner-day' }, H.dayName(topPrev.local_date, d.day.local_date))),   // 12/11 HW2 어느 날 것인지 둘째 줄
           el('span', { class: 'fb-b-go', 'aria-hidden': 'true' }, '›')));
       }
@@ -690,8 +700,40 @@
     // T146zs 옛: dirty 면 return this.reloadDay() → 서버(11~51초)를 기다린 뒤에야 다음 문항이 열림 = 모범 답 화면 Next 멈춤. 이제 바로 그리고 새 값은 목록으로 갈 때 뒤에서
     this.render(); window.scrollTo(0, 0);
   };
+  /** 12/25 새 피드백 띠를 누름 = 그 날을 열고, 선생님 글이 있는 문항으로 바로 감. 여럿이면 [다음]이 차례로 데려가고(_fbQ) 끝나면 그날 목록.
+   *  선생님 글이 없는 날(AI 확인만)은 전처럼 그날 목록까지만.
+   *  본 것으로 적는 때 = 누른 때가 아니라 글이 화면에 나온 뒤(글이 여럿이면 마지막 글). 못 받았거나 도중에 나가면 _fb 만 버려지고 띠가 다시 뜸 (채점 5의 6번) */
+  App.prototype.openFb = function (p, aiOnly) {   // aiOnly = 이미 본 선생님 글이 있는 날의 AI 확인: 그 글로 데려가지 않음
+    this._fb = { p: p, aiOnly: aiOnly }; this.dayOverride = p.dayset_id; this.view = 'list'; this._fbQ = null;
+    this.load(true);
+  };
+  /** 그 날 목록이 그려진 뒤(늦게 왔거나 [다시 시도]로 왔어도): 선생님 글이 있는 첫 문항으로 */
+  App.prototype.fbGo = function () {
+    var self = this, f = this._fb, id = f && f.p.dayset_id; if (!f || f.busy) return;
+    if (this.dayOverride !== id) { this._fb = null; return; }   // 다른 날로 감
+    if (!this.day || this.day.dayset_id !== id) return;   // 아직 안 옴
+    if (f.aiOnly) return this.fbDone();
+    f.busy = 1;
+    (U.taskReady ? Promise.resolve() : U.needTask()).then(function () {   // 문항 파일이 온 뒤에(H.teacherSaid 도 거기 있음)
+      f.busy = 0; if (self._fb !== f || self.view !== 'list' || !self.day || self.day.dayset_id !== id) return;   // 그사이 다른 것을 눌렀음 → 그대로
+      var q = self.day.tasks.filter(H.teacherSaid).map(function (t) { return t.task_id; });
+      if (!q.length) return self.fbDone();
+      self._fbQ = q; self.goTask(q.shift());
+    }).catch(function () { f.busy = 0; /* 문항 파일을 못 받음 → 그날 목록에 그대로, 본 것으로 안 적음 */ });
+  };
+  /** 띠에서 온 문항이 그려진 뒤: 글이 앞 카드에 숨어 있으면 그 카드로 넘기고, 마지막 글이면 본 것으로 적음 */
+  App.prototype.fbShown = function () {
+    if (!this._fb || !this._fbQ) return;
+    var root = this.root, back = root.querySelector('[data-act="card-back"]'), seen = function () { return [].some.call(root.querySelectorAll('.fb'), function (x) { return x.getClientRects().length; }); };
+    while (root.querySelector('.fb') && back && !back.hidden && !seen()) back.click();
+    if (!this._fbQ.length) this.fbDone();
+  };
+  App.prototype.fbDone = function () {
+    var f = this._fb; this._fb = null;
+    if (f && (f.p.fb_at || f.p.ai_at)) { var sn = fbSeen(); fbMark(sn, f.p); U.store.set('hw_fb_seen', sn); }
+  };
   App.prototype.closeTask = function () {
-    var now = U.actMs();
+    var now = U.actMs(); this._fbQ = this._fb = null;
     if (this.open) { var a = this.tm(this.open); if (a.openAt) { a.dwell += now - a.openAt; a.openAt = null; } }
     this.open = null; this.view = 'list'; if (this.g) this._openG = this.g;   // 돌아오면 하던 묶음이 펼쳐진 채로
     this.render(); window.scrollTo(0, 0);   // T146zs 바로 목록 → 서버 새 값은 뒤에서 (옛: reloadDay 를 기다림)
@@ -699,6 +741,7 @@
   };
   App.prototype.nextTask = function () {
     var self = this, cur = this.cur;
+    if (this._fbQ) return this._fbQ.length ? this.goTask(this._fbQ.shift()) : this.closeTask();   // 12/25 띠에서 온 길: 선생님 글이 있는 다음 문항, 없으면 목록
     var ts = this.day.tasks.filter(function (t) { return grpOf(t) === self.g; });
     var nx = ts.filter(function (t) { return t.task_id !== cur && !finished(t); })[0];
     if (nx) return this.goTask(nx.task_id);
@@ -833,9 +876,9 @@
     (d.unread_notifs || []).slice(0, 2).forEach(function (n) { rows.push(mrow('bell', n.message || L.today, null, go(function () { self.openNotif(n); self.render(); }), 'notif')); });
     var ans = (d.marks || []).filter(function (m) { return m.status === 'approved'; });
     if (ans.length) rows.push(mrow('chat', L.explained + ': ' + ans.slice(0, 2).map(function (m) { return m.text; }).join(', '), null, null, 'marks-answered'));
-    var sn0 = fbSeen(), pins = fbPins();   // T125b 선생님 코멘트 목록 = 코멘트 있는 지난 세트 전부(최근 8), 새것만 '새' 표시, 고정 단추를 누르면 홈 위에 작게 고정
+    var pins = fbPins();   // T125b 선생님 코멘트 목록 = 코멘트 있는 지난 세트 전부(최근 8), 새것만 '새' 표시, 고정 단추를 누르면 홈 위에 작게 고정
     (d.previous || []).filter(function (p) { return fbN(p); }).slice(0, 8).forEach(function (p) {
-      var r = mrow('chat', H.dayName(p.local_date, d.day.local_date) + ' · ' + (p.feedback ? p.feedback + ' ' + L.comments : p.feedback_ai + ' ' + U.tx('answers checked', '답 확인됨')) + (sn0[pKey(p)] ? '' : ' · ' + U.tx('new', '새')), null, go(function () { self.dayOverride = p.dayset_id; self.view = 'list'; self.load(true); }), 'previous');
+      var r = mrow('chat', H.dayName(p.local_date, d.day.local_date) + ' · ' + (p.feedback ? p.feedback + ' ' + L.comments : p.feedback_ai + ' ' + U.tx('answers checked', '답 확인됨')) + (fbNew(p).any ? ' · ' + U.tx('new', '새') : ''), null, go(function () { self.dayOverride = p.dayset_id; self.view = 'list'; self.load(true); }), 'previous');
       var on = pins.some(function (x) { return x.d === p.dayset_id; });
       rows.push(el('div', { class: 'fb-row' }, r, el('button', { class: 'pin-btn' + (on ? ' on' : ''), type: 'button', 'data-act': 'fb-pin', 'aria-pressed': String(on), 'aria-label': U.tx('Pin to home', '홈에 고정'),
         onclick: function (e) { var b = e.currentTarget, v = b.getAttribute('aria-pressed') !== 'true'; fbPin(p, v); b.setAttribute('aria-pressed', String(v)); b.classList.toggle('on', v); } }, ic('bookmark'))));   // 12/11 HW2 J2·P6 이모지 대신 선 그림
@@ -867,6 +910,12 @@
     rsw.checked = U.roman();
     scr.appendChild(el('div', { class: 'glist' }, U.BEGINNER ? null : grow(lname, null, el('span', { class: 'chev' }, ic('chev')), function () { self.view = 'langs'; self.render(); window.scrollTo(0, 0); }, 'set-lang'),   /* T125 초급 = 영어 고정, 언어 고르기 줄 없음 */
       el('label', { class: 'grow-row', 'data-act': 'set-roman-row' }, el('span', { class: 'fill' }, el('span', {}, L.roman), el('span', { class: 'sub1' }, L.romanNote)), rsw)));   // T146k 로마자 (단어 + 예문 작은 줄)
+    function sw(label, on, set, act) {
+      var i = el('input', { type: 'checkbox', class: 'switch', role: 'switch', 'aria-label': label, 'data-act': act, onchange: function () { set(i.checked); } }); i.checked = on;
+      return el('label', { class: 'grow-row', 'data-act': act + '-row' }, el('span', { class: 'fill' }, el('span', {}, label)), i);
+    }
+    scr.appendChild(el('div', { class: 'glabel' }, L.wordCards));   // 12/25 (선생님 11:04) 해요체·발음 하나씩 끄고 켜기 — 플래시카드 앱 설정과 같은 이름·같은 처음 값(켜짐)
+    scr.appendChild(el('div', { class: 'glist' }, sw(L.showYo, U.showYo(), U.setShowYo, 'set-show-yo'), sw(L.showPron, U.showPron(), U.setShowPron, 'set-show-pron')));
     scr.appendChild(el('div', { class: 'glabel' }, L.writing));
     var wm = { pad: L.pad, paper: L.paper, type: L.typing }[U.writeMode()] || U.tx('Not chosen yet', '아직 안 골랐어요');
     scr.appendChild(el('div', { class: 'glist' },

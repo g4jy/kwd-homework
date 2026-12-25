@@ -503,3 +503,17 @@ html.sx.v2[data-theme="dark"] { --line-ui: #6F7A85; }
 .sx.v2 .foot .btn { min-width: 8rem; }
 .sx .state-plane { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); margin: 0 auto 8px; }
 .sx .state-plane svg { width: 28px; height: 28px; }
+.sx.v2 .cn-card .cn-src { font-size: 12px; color: var(--ink-2); }
+.sx.v2 .cn-card .cn-why { font-size: var(--fs-s); }
+/* 12/25 단어 카드에 선생님이 다신 글 */
+.sx.v2 .cnotes { display: flex; flex-direction: column; gap: 16px; width: 100%; box-sizing: border-box; text-align: left; }
+.sx.v2 .cnote { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sx.v2 .cnote-w { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; font-size: var(--fs-l); overflow-wrap: anywhere; }
+.sx.v2 .cnote-w .small { font-size: var(--fs-s); color: var(--ink-2); }
+.sx.v2 .cnotes .fb { overflow-wrap: anywhere; }
+/* 12/25 단어 카드: 해요체는 기본형 아래 작게, 발음 [익따]는 꼴 옆에 작게 */
+.sx.v2 .mean .pr1 { font-size: var(--fs-m); font-weight: 400; color: var(--ink-2); }
+.sx.v2 .mean .forms .form1 + .form1 .pr1 { font-size: var(--fs-s); }
+.sx.v2 .mean .forms .form1 { flex-wrap: wrap; justify-content: center; }
+.sx.v2 .mean .spk { display: inline-flex; align-items: center; white-space: nowrap; }
+.pr1:empty { display: none; }

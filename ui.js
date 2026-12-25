@@ -326,6 +326,12 @@
   U.setLevel = function (v) { if (U.PREVIEW) U.PV.lang = v; else U.store.set('hw_lang', v); };
   U.roman = function () { return U.PREVIEW ? (U.PV.roman !== undefined ? U.PV.roman : !!U.PF.roman) : !!U.store.get('hw_roman', !!U.PF.roman); };
   U.setRoman = function (v) { if (U.PREVIEW) U.PV.roman = !!v; else U.store.set('hw_roman', !!v); };
+  /* 12/25 (선생님 11:04) 단어 카드에 해요체(타다 / 타요)와 발음 [익따]를 함께 보일지: 설정에서 하나씩 끄고 켬. 처음 값은 둘 다 켜짐(플래시카드 앱과 같은 이름·같은 처음 값).
+     보이는 것만 바뀜 — 채점은 언제나 두 꼴이 모두 맞음(U.cardTargets) */
+  U.showYo = function () { return U.PREVIEW ? U.PV.showYo !== false : U.store.get('hw_show_yo', true) !== false; };
+  U.setShowYo = function (v) { if (U.PREVIEW) U.PV.showYo = !!v; else U.store.set('hw_show_yo', !!v); };
+  U.showPron = function () { return U.PREVIEW ? U.PV.showPron !== false : U.store.get('hw_show_pron', true) !== false; };
+  U.setShowPron = function (v) { if (U.PREVIEW) U.PV.showPron = !!v; else U.store.set('hw_show_pron', !!v); };
   /** 로마자 한 줄 (켰을 때만, pron.js Pron.roman = 국어의 로마자 표기법, 발음 기준·된소리 표기 안 함) */
   U.romanNode = function (ko, small) {
     if (!U.roman() || !window.Pron || !window.Pron.roman || !ko) return null;
