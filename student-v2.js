@@ -702,9 +702,9 @@
   };
   /** 12/25 새 피드백 띠를 누름 = 그 날을 열고, 선생님 글이 있는 문항으로 바로 감. 여럿이면 [다음]이 차례로 데려가고(_fbQ) 끝나면 그날 목록.
    *  선생님 글이 없는 날(AI 확인만)은 전처럼 그날 목록까지만.
-   *  본 것으로 적는 때 = 누른 때가 아니라 글이 화면에 나온 뒤(글이 여럿이면 마지막 글). 못 받았거나 도중에 나가면 _fb 만 버려지고 띠가 다시 뜸 (채점 5의 6번) */
+   *  본 것으로 적는 때 = 누른 때가 아니라 그날에 달린 글이 하나도 빠짐없이 화면에 보인 뒤(채점 6의 3~6번). 하나라도 안 보였으면(못 받음, 도중에 나감, 화면 아래에 있는데 안 내림) _fb 만 버려지고 띠가 다시 뜸 (채점 5의 6번) */
   App.prototype.openFb = function (p, aiOnly) {   // aiOnly = 이미 본 선생님 글이 있는 날의 AI 확인: 그 글로 데려가지 않음
-    this._fb = { p: p, aiOnly: aiOnly }; this.dayOverride = p.dayset_id; this.view = 'list'; this._fbQ = null;
+    this._fb = { p: p, aiOnly: aiOnly }; this.dayOverride = p.dayset_id; this.view = 'list'; this._fbQ = this._fbT = null;
     this.load(true);
   };
   /** 그 날 목록이 그려진 뒤(늦게 왔거나 [다시 시도]로 왔어도): 선생님 글이 있는 첫 문항으로 */
@@ -716,24 +716,41 @@
     f.busy = 1;
     (U.taskReady ? Promise.resolve() : U.needTask()).then(function () {   // 문항 파일이 온 뒤에(H.teacherSaid 도 거기 있음)
       f.busy = 0; if (self._fb !== f || self.view !== 'list' || !self.day || self.day.dayset_id !== id) return;   // 그사이 다른 것을 눌렀음 → 그대로
-      var q = self.day.tasks.filter(H.teacherSaid).map(function (t) { return t.task_id; });
-      if (!q.length) return self.fbDone();
-      self._fbQ = q; self.goTask(q.shift());
+      var q = self.day.tasks.filter(H.teacherSaid), n = 0; f.todo = {};   // todo = 아직 화면에 안 보인 글 {문항|단계|몇 번째: 1}
+      q.forEach(function (t) {
+        t.steps.filter(H.stepSaid).forEach(function (s) { n++; s.sub.feedback.forEach(function (x, i) { f.todo[t.task_id + '|' + s.step_id + '|' + i] = 1; }); });
+        (t.card_feedback || []).forEach(function (x, i) { f.todo[t.task_id + '||' + i] = 1; });
+      });
+      if (n < (f.p.feedback || 0)) f.todo.gone = 1;   // 서버가 센 글이 이 화면에 다 없음(선생님이 다시 거둔 글 같은 것) → 본 것으로 안 적음
+      if (!q.length) return n < (f.p.feedback || 0) ? null : self.fbDone();
+      self._fbQ = q.map(function (t) { return t.task_id; }); self.fbNext();
     }).catch(function () { f.busy = 0; /* 문항 파일을 못 받음 → 그날 목록에 그대로, 본 것으로 안 적음 */ });
   };
-  /** 띠에서 온 문항이 그려진 뒤: 글이 앞 카드에 숨어 있으면 그 카드로 넘기고, 마지막 글이면 본 것으로 적음 */
+  App.prototype.fbNext = function () { this._fbT = this._fbQ.shift(); return this.goTask(this._fbT); };   // _fbT = 띠가 데려온 문항 (다시 풀기를 누르면 비움)
+  /** 띠에서 온 문항이 그려진 뒤: 그 문항에 달린 글마다 화면에 보였는지 보고, 그날의 글이 모두 보였으면 본 것으로 적음. 숨어 있거나 아래에 있는 글은 보일 때까지 안 셈.
+   *  보였다 = 상자나 이름 줄이 아니라 글자(.fb-cmt)가 한 줄 넘게, 아래 단추 줄 위로 나옴. 글자가 없는 글은 목소리 단추, 별점만이면 별 (채점 7의 5·6번) */
   App.prototype.fbShown = function () {
-    if (!this._fb || !this._fbQ) return;
-    var root = this.root, back = root.querySelector('[data-act="card-back"]'), seen = function () { return [].some.call(root.querySelectorAll('.fb'), function (x) { return x.getClientRects().length; }); };
-    while (root.querySelector('.fb') && back && !back.hidden && !seen()) back.click();
-    if (!this._fbQ.length) this.fbDone();
+    var self = this, f = this._fb, th = [], i; if (this._fbIO) { this._fbIO.disconnect(); this._fbIO = null; } if (!f || !f.todo) return;
+    var saw = function (x) { if (self._fb !== f) return; delete f.todo[x.getAttribute('data-fb')]; if (!Object.keys(f.todo).length) self.fbDone(); };
+    var all = [].filter.call(this.root.querySelectorAll('[data-fb]'), function (x) { return f.todo[x.getAttribute('data-fb')]; }); if (!all.length) return;
+    if (!window.IntersectionObserver) return all.forEach(function (x) { if (x.getClientRects().length) saw(x); });
+    var look = all.map(function (x) { return x.querySelector('.fb-cmt') || x.querySelector('[data-act="teacher-voice"]') || x.querySelector('.stars') || x; });
+    var line = function (w) { var c = getComputedStyle(w); return parseFloat(c.lineHeight) || parseFloat(c.fontSize) * 1.2 || 20; };
+    var ft = this.root.querySelector('.foot'), low = ft ? Math.ceil(ft.getBoundingClientRect().height) : 0;   // 아래 단추 줄의 실제 높이 (아이폰은 아래 여백만큼 더 큼)
+    for (i = 0; i <= 100; i++) th.push(i / 100);
+    var io = this._fbIO = new IntersectionObserver(function (es) { es.forEach(function (e) {
+      if (!e.isIntersecting || !e.boundingClientRect.height || e.intersectionRect.height < Math.min(line(e.target), e.boundingClientRect.height) - 1) return;
+      io.unobserve(e.target); saw(all[look.indexOf(e.target)]);
+    }); }, { rootMargin: '0px 0px -' + low + 'px 0px', threshold: th });
+    look.forEach(function (w) { io.observe(w); });
+    if (!this._fbRS) { this._fbRS = 1; window.addEventListener('resize', function () { self.fbShown(); }); }   // 폰을 돌리면 단추 줄의 높이가 달라짐
   };
   App.prototype.fbDone = function () {
     var f = this._fb; this._fb = null;
     if (f && (f.p.fb_at || f.p.ai_at)) { var sn = fbSeen(); fbMark(sn, f.p); U.store.set('hw_fb_seen', sn); }
   };
   App.prototype.closeTask = function () {
-    var now = U.actMs(); this._fbQ = this._fb = null;
+    var now = U.actMs(); this._fbQ = this._fb = this._fbT = null;
     if (this.open) { var a = this.tm(this.open); if (a.openAt) { a.dwell += now - a.openAt; a.openAt = null; } }
     this.open = null; this.view = 'list'; if (this.g) this._openG = this.g;   // 돌아오면 하던 묶음이 펼쳐진 채로
     this.render(); window.scrollTo(0, 0);   // T146zs 바로 목록 → 서버 새 값은 뒤에서 (옛: reloadDay 를 기다림)
@@ -741,7 +758,7 @@
   };
   App.prototype.nextTask = function () {
     var self = this, cur = this.cur;
-    if (this._fbQ) return this._fbQ.length ? this.goTask(this._fbQ.shift()) : this.closeTask();   // 12/25 띠에서 온 길: 선생님 글이 있는 다음 문항, 없으면 목록
+    if (this._fbQ) return this._fbQ.length ? this.fbNext() : this.closeTask();   // 12/25 띠에서 온 길: 선생님 글이 있는 다음 문항, 없으면 목록
     var ts = this.day.tasks.filter(function (t) { return grpOf(t) === self.g; });
     var nx = ts.filter(function (t) { return t.task_id !== cur && !finished(t); })[0];
     if (nx) return this.goTask(nx.task_id);

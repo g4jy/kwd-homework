@@ -33,7 +33,7 @@
     var top = el('header', { class: 'bar-top back' }, iconBtn('x', L.close, function () { if (U.activeKind) U.activeKind(''); self.closeTask(); }, { 'data-act': 'close-task' }), bar || prog(r), el('span', { class: 'count', 'data-act': 'count' }, cnt));
     var foot = el('footer', { class: 'foot' }), stage;
     this._skipWord = null;
-    if (t.type === 'cards' && this._fbQ && !finished(t) && this.cardNotes(t)) stage = this.notesStage(t, foot);   // 12/25 띠에서 왔는데 카드가 아직 남은 날: 선생님 글부터
+    if (this._fbT === t.task_id && !finished(t) && t.steps.some(function (s) { return !s.sub; }) && H.teacherSaid(t)) stage = this.notesStage(t, foot);   // 12/25 띠에서 왔는데 아직 다 안 푼 문항(카드, 읽기, 문답, 미션): 선생님 글을 모두 먼저
     else if (t.type === 'cards' && (pracOn || (!finished(t) && t.steps.some(function (s) { return !s.sub; })))) stage = this.cardStage(t, foot);
     else if (t.type === 'diag' && !finished(t) && t.steps.some(function (s) { return !s.sub; })) stage = this.diagStage(t);
     else if (finished(t) || !t.steps.some(function (s) { return !s.sub; })) stage = this.doneStage(t, foot);
@@ -546,6 +546,7 @@
     var db = box.querySelector('[data-act="done"]') || box.querySelector('[data-act="check"]');   // 12/11 HW2 고르기 'Check' 도 아래 고정 큰 단추 하나로 (cardStageB 와 같음)
     if (db) { var holder = db.parentNode; db.className = st && st.kind === 'record' ? 'btn' : 'btn pri'; var ik = U.CLEAN ? idkBtn(this, t, st) : null; if (ik) foot.appendChild(ik); if (db.getAttribute('data-act') !== 'check' && !(U.CLEAN && st && st.kind === 'record')) { var lb2 = (st && (st.kind === 'hand' || st.kind === 'ko_answer')) ? (U.CLEAN ? L.next : U.tx('Submit answer', '답 보내기')) : L.next; db.textContent = lb2; db.setAttribute('data-label', lb2); } foot.appendChild(db); if (holder && holder !== box && !holder.childNodes.length) holder.remove(); }
     inn.appendChild(box);
+    var cn4 = this.stepNotes(t, last); if (cn4) inn.appendChild(cn4);   // 12/25 (채점 6) 미션처럼 차례가 셋 넘는 문항: 앞 차례에 다신 선생님 글도. 바로 앞 차례의 결과와 글은 위에 있고, 그 앞의 것은 물음과 녹음 단추를 밀어내지 않게 아래에 (채점 7의 8번)
     return stage;
   };
   /* T154b 실력 확인: 가운데 문항 하나 (student.js diagNode) — 누르면 바로 다음 문항 */
@@ -560,27 +561,42 @@
     return el('div', { class: 'cnotes', 'data-act': 'card-notes' }, rows.map(function (s) {
       var c = (t.cards || []).filter(function (x) { return 'c:' + x.item_id === s.step_id; })[0];
       return el('div', { class: 'cnote', 'data-act': 'card-said', 'data-step': s.step_id }, c ? el('p', { class: 'cnote-w' }, el('b', { lang: 'ko' }, H.shownForms(c).join(' / ')), el('span', { class: 'small', lang: 'en' }, U.cardEn(c))) : null,
-        s.sub.feedback.map(function (f) { return self.feedbackBox(f); }));
+        s.sub.feedback.map(function (f, i) { return self.feedbackBox(f, t.task_id + '|' + s.step_id + '|' + i); }));
     }));
   };
+  /** 12/25 (채점 6) 문항에 다신 선생님 글을 단계 차례대로 모두: 물음 + 내 답과 채점 + 글. 건너뛴 문항, 풀다 만 문항에서도 보이게. but = 화면에 이미 나온 단계. 없으면 null */
+  App.prototype.stepNotes = function (t, but) {
+    var self = this, rows = (t.steps || []).filter(function (s) { return s !== but && H.stepSaid(s); }); if (!rows.length) return null;
+    if (t.type === 'cards') return this.cardNotes(t);
+    return el('div', { class: 'cnotes', 'data-act': 'step-notes' }, rows.map(function (s) {
+      var turn = t.type === 'mission' ? (t.turns || [])[s.turn === undefined ? t.steps.indexOf(s) : s.turn] : null;
+      return el('div', { class: 'cnote', 'data-act': 'step-said', 'data-step': s.step_id }, turn ? el('div', { class: 'bubble', lang: 'en' }, turn) : null,
+        t.type === 'reading' && !t.nt && s.kind === 'ko_answer' ? H.qBox(t, s, (t.questions || [])[s.q] || {}) : null,
+        t.type === 'diag' ? s.sub.feedback.map(function (f, i) { return self.feedbackBox(f, t.task_id + '|' + s.step_id + '|' + i); }) : self.stepResult(t, s));
+    }));
+  };
+  /** 단계가 아니라 문항에 다신 글 */
+  App.prototype.taskNotes = function (t, to) { var self = this; (t.card_feedback || []).forEach(function (f, i) { to.appendChild(self.feedbackBox(f, t.task_id + '||' + i)); }); };
   App.prototype.notesStage = function (t, foot) {
     var self = this;
     foot.appendChild(B(L.next, 'pri', function () { self.nextTask(); }, { 'data-act': 'next' }));
-    return el('section', { class: 'center-stage flow', 'data-act': 'notes-stage' }, el('div', { class: 'in' }, this.cardNotes(t)));
+    var inn = el('div', { class: 'in' }), pn = t.type === 'cards' || t.type === 'diag' ? null : this.promptNode(t), n = this.stepNotes(t);
+    if (pn) inn.appendChild(pn); if (n) inn.appendChild(n); this.taskNotes(t, inn);
+    return el('section', { class: 'center-stage flow', 'data-act': 'notes-stage' }, inn);
   };
   /* 끝난 문항: 결과·모범 답·선생님 의견 + 「다음」 */
   App.prototype.doneStage = function (t, foot) {
     var self = this, inn = el('div', { class: 'in' }), stage = el('section', { class: 'center-stage' + (t.type === 'cards' ? '' : ' flow'), 'data-act': 'done-stage' }, inn);
-    var sbarOn = !U.PREVIEW && this.box.state().s !== 'saved';
+    var sbarOn = !U.PREVIEW && this.box.state().s !== 'saved', undo = function () { self._fbT = null; self.unskipTask(t); };
     if (sbarOn) inn.appendChild(this.saveNode());   // T146zx 이 화면에서도 보내는 중 → Done ✓
     if (t.status === 'skipped') {
       var pn0 = t.type === 'cards' ? null : this.promptNode(t); if (pn0) inn.appendChild(pn0);
-      if (t._idk) { var mb0 = this.modelBox(t); if (mb0 && mb0.childNodes.length) inn.appendChild(mb0); foot.appendChild(B(L.redo, 'ghost txt', function () { t._idk = 0; self.unskipTask(t); }, { 'data-act': 'redo' })); foot.appendChild(B(L.next, 'pri', function () { self.nextTask(); }, { 'data-act': 'next' })); return stage; }   // 12/24 모르겠어요 → 답을 보고 넘어감
+      if (t._idk) { var mb0 = this.modelBox(t); if (mb0 && mb0.childNodes.length) inn.appendChild(mb0); var cn2 = this.stepNotes(t); if (cn2) inn.appendChild(cn2); this.taskNotes(t, inn); foot.appendChild(B(L.redo, 'ghost txt', function () { t._idk = 0; undo(); }, { 'data-act': 'redo' })); foot.appendChild(B(L.next, 'pri', function () { self.nextTask(); }, { 'data-act': 'next' })); return stage; }   // 12/24 모르겠어요 → 답을 보고 넘어감
       inn.appendChild(el('p', { class: 'steplbl', 'data-act': 'skipped-note' }, L.skippedNote));
-      var cn0 = t.type === 'cards' && this.cardNotes(t); if (cn0) inn.appendChild(cn0);
-      foot.appendChild(B(L.redo, 'pri', function () { self.unskipTask(t); }, { 'data-act': 'redo' }));
+      var cn0 = this.stepNotes(t); if (cn0) inn.appendChild(cn0);   // 12/25 한 단계만 하고 건너뛴 문항에 다신 글도
+      foot.appendChild(B(L.redo, 'pri', undo, { 'data-act': 'redo' }));
       foot.appendChild(B(L.next, '', function () { self.nextTask(); }, { 'data-act': 'next' }));
-      (t.card_feedback || []).forEach(function (f) { inn.appendChild(self.feedbackBox(f)); });
+      this.taskNotes(t, inn);
       return stage;
     } else if (t.type === 'cards') {
       inn.appendChild(el('div', { class: 'big-ok' }, ic('check')));
@@ -589,6 +605,7 @@
     } else if (t.type === 'diag') {   // T154b 맞고 틀림은 안 보임
       inn.appendChild(el('div', { class: 'big-ok' }, ic('check')));
       inn.appendChild(el('p', { class: 'prompt2', 'data-act': 'diag-done' }, U.tx('Thank you! ' + t.steps.length + ' questions done.', '고마워요! ' + t.steps.length + '문항 끝.')));
+      var cn3 = this.stepNotes(t); if (cn3) inn.appendChild(cn3);
     } else {
       var pn = this.promptNode(t); if (pn) inn.appendChild(pn);
       if (t.type === 'mission') (t.turns || []).forEach(function (q) { inn.appendChild(el('div', { class: 'bubble', 'data-act': 'kept-q', lang: 'en' }, q)); });
@@ -608,8 +625,8 @@
       var mb = this.modelBox(t); if (mb && mb.childNodes.length) { var lab = mb.querySelector('.tiny'); inn.appendChild(mb); }   // T109e 이름표는 modelBox 가 설정 언어로 (모범 답 / 답 예시)
       if (t.type === 'mission') { var rep = null; t.steps.forEach(function (s) { if (s.sub && s.sub.auto && s.sub.auto.mission_report) rep = s.sub.auto.mission_report; }); if (rep) inn.appendChild(H.missionReport(rep)); }
     }
-    (t.card_feedback || []).forEach(function (f) { inn.appendChild(self.feedbackBox(f)); });
-    if (t.type !== 'diag') foot.appendChild(B(L.redo, 'ghost txt', function () { self.redoTask(t); }, { 'data-act': 'redo-done' }));   // 12/11 HW2 P2 큰 빨강은 Next 하나   // T146t 보낸 뒤에도 다시 풀기
+    this.taskNotes(t, inn);
+    if (t.type !== 'diag') foot.appendChild(B(L.redo, 'ghost txt', function () { self._fbT = null; self.redoTask(t); }, { 'data-act': 'redo-done' }));   // 12/11 HW2 P2 큰 빨강은 Next 하나   // T146t 보낸 뒤에도 다시 풀기
     foot.appendChild(B(L.next, 'pri', function () { self.nextTask(); }, { 'data-act': 'next' }));
     return stage;
   };

@@ -325,8 +325,8 @@
   /** 12/25 선생님 글이 달린 단계 · 문항인가 (새 피드백 띠가 데려갈 곳 = 서버 previous.feedback 이 세는 것과 같은 글) */
   function stepSaid(s) { return !!(s && s.sub && !isWaiting(s.sub) && (s.sub.feedback || []).length); }
   function teacherSaid(t) { return (t.steps || []).some(stepSaid) || (t.card_feedback || []).length > 0; }
-  App.prototype.feedbackBox = function (f) {
-    var self = this, box = el('div', { class: 'fb', 'data-act': 'card-feedback' }, el('div', { class: 'row' }, el('b', {}, U.tx('Dongjae', '선생님')), f.score5 ? U.stars(f.score5) : null),
+  App.prototype.feedbackBox = function (f, id) {   // id = 어느 글인가 (띠에서 왔을 때 보였는지 셈, student-v2.js fbShown)
+    var self = this, box = el('div', { class: 'fb', 'data-act': 'card-feedback', 'data-fb': id || null }, el('div', { class: 'row' }, el('b', {}, U.tx('Dongjae', '선생님')), f.score5 ? U.stars(f.score5) : null),
       (f.tags || []).length ? el('div', { class: 'tags', style: { margin: '4px 0' } }, f.tags.map(function (x) { return el('span', { class: 'chip k' }, x); })) : null,
       f.comment ? el('div', { lang: 'ko', class: 'fb-cmt' }, f.comment) : null);
     if (f.audio_file_id) {
@@ -670,7 +670,7 @@
           if (TTS.au) TTS.au.pause();
           b.disabled = true;
           var au = TTS.au = new Audio(TTS.base + 'w/' + id + '.mp3'), went = false;
-          function go() { if (went) return; went = true; self.redoStep(t, st); }
+          function go() { if (went) return; went = true; self._fbT = null; self.redoStep(t, st); }
           au.onended = go;
           U.playSafe(au, function () { b.disabled = false; U.toast(U.tx("Can't play the sound", '소리를 틀 수 없어요'), 1500); }, function () { return TTS.au === au; });   // T146zv
         }, { 'data-act': 'model-redo', 'data-say': cand[i] });
@@ -794,8 +794,14 @@
       if (qc != null && qm.k && qm.k.length) return choiceRes(t, qc, qm.k.indexOf(qc) >= 0, qm.k.join(' / '), 'local-result');
     }
     // T125b 선생님 11/10: 기기 바로 판정(localCheck) 끔 — AI 없이 글자 비교는 의미 없음, 모범 답만. 고르기·단어 시험의 코드 정답 대조는 그대로
-    if (isIdk(s)) return null;   // 12/24 모르겠어요로 비운 단계
     if (isWaiting(s)) return null;
+    function said() {   // 선생님 글 (모르겠어요로 비운 단계에 다신 글도)
+      (s.feedback || []).forEach(function (f, i) {
+        if (f.source !== 'teacher') return;
+        box.appendChild(el('div', { class: 'fb', 'data-fb': t.task_id + '|' + st.step_id + '|' + i }, el('div', { class: 'row' }, el('b', {}, U.tx('Dongjae', '선생님')), f.score5 ? U.stars(f.score5) : null), f.comment ? el('div', { lang: 'ko', class: 'fb-cmt' }, f.comment) : null));   // T117d 글만 있는 피드백에 빈 별 0개 표시 안 함
+      });
+    }
+    if (isIdk(s)) { said(); return box.childNodes.length ? box : null; }   // 12/24 모르겠어요로 비운 단계
     if (s._local) return st.kind === 'hand' || st.kind === 'ko_answer' ? el('div', { class: 'tiny', 'data-act': 'sending-note', 'data-hand': '1' }, U.tx('Dongjae will check this after it is sent.', '보내고 나면 선생님이 확인해요.')) : null;   // T125 옛 '이 폰에 저장 · 인터넷이 되면' 줄(단계마다 반복, 위 띠와 말이 다름) 없앰 — 보내는 상태는 위 띠 하나
     if (s.grade_status === 'sending') {   // T146q A9 · T146u M4b 고르기는 서버 답 전에 맞고 틀림을 바로 (정답 = mkPack_ k)
       var mk = { k: rightOf(t, st) }, ch = st.kind === 'choice' && s._choice !== undefined && optsOf(t, st) ? optsOf(t, st)[s._choice] : null;
@@ -835,12 +841,9 @@
       var c2 = a.status === 'correct' ? 'ok' : a.status === 'close' ? 'close' : 'bad';
       box.appendChild(el('div', { class: 'res ' + c2 }, a.ocr_text && !(s.answer || {}).text ? el('div', { class: 'small', 'data-act': 'heard' }, (s.answer || {}).mode === 'audio' ? U.tx('What we heard: ', '들린 말: ') : U.tx('What we read: ', '읽은 글자: '), el('span', { lang: 'en' }, a.ocr_text)) : null, cmtNode(a, '') || U.tx('Checked', '확인함'), sentsNode(a), a.corrected && a.status !== 'correct' ? el('div', { class: 'small' }, U.tx('Better: ', '더 좋은 답: '), el('span', { lang: 'en' }, a.corrected)) : null));
     }
-    (s.feedback || []).forEach(function (f) {
-      if (f.source !== 'teacher') return;
-      box.appendChild(el('div', { class: 'fb' }, el('div', { class: 'row' }, el('b', {}, U.tx('Dongjae', '선생님')), f.score5 ? U.stars(f.score5) : null), f.comment ? el('div', { lang: 'ko', class: 'fb-cmt' }, f.comment) : null));   // T117d 글만 있는 피드백에 빈 별 0개 표시 안 함
-    });
+    said();
     if (st.kind === 'record' && recAgain(s))   // T117e '다시 녹음' 안내가 붙은 녹음 단계만: 이 단계만 다시(앞 기록은 서버에 superseded), 새 녹음은 확인 대기 줄로
-      box.appendChild(el('div', { class: 'actions', 'data-act': 'record-again-row' }, btn(U.tx('Record again', '다시 녹음하기'), 'sm', function () { self.redoStep(t, st); }, { 'data-act': 'record-again' })));
+      box.appendChild(el('div', { class: 'actions', 'data-act': 'record-again-row' }, btn(U.tx('Record again', '다시 녹음하기'), 'sm', function () { self._fbT = null; self.redoStep(t, st); }, { 'data-act': 'record-again' })));
     return box.childNodes.length ? box : null;
   };
   /** T146w C3 녹음 단계 위 '내 답' (모든 쓰기→녹음: sp_en_ko·grammar·write). slot 없으면 화면에서 찾음 */
