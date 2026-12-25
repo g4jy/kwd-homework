@@ -104,6 +104,8 @@ html.sx.v2[data-theme="dark"] { --line-ui: #6F7A85; }
 /* T146u M5 위계: ① 상황(작은 회색 상자 .scene2) ② 지시(보통 굵기) ③ 재료(가장 큼·한국어 글꼴·따로 상자) ④ 입력 */
 .sx.v2 .pgroup { width: 100%; display: flex; flex-direction: column; gap: 8px; }
 .sx.v2 .dir2 { font-size: var(--fs-m); line-height: 1.5; font-weight: 400; color: var(--ink); margin: 0; text-align: left; }
+.sx.v2 .lines, .sx.v2 .lines [lang="ko"] { white-space: pre-line; }   /* 12/25 여러 문장과 대화: 줄마다 */
+.sx.v2 [data-act="read-res"] { margin-top: 12px; }
 .sx.v2 .form2 { font-size: var(--fs-s); color: var(--ink-2, #555); }   /* T146w C4 */
 .sx.v2 .mat2 { font-size: var(--fs-l); line-height: 1.5; font-weight: 600; font-family: var(--font); background: var(--surface, #fff); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; text-align: left; width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 .sx.v2 .mat2.en { font-size: var(--fs-l); font-weight: 500; }

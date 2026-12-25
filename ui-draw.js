@@ -720,7 +720,7 @@
     function noMic() {   // T119 마이크 거부·지원 안 됨: 녹음 칸 대신 한 줄 (녹음 없이 완료 가능) + 녹음 파일 올리기는 그대로
       if (off) return; off = true; why = 'nomic';
       box.innerHTML = ''; box.setAttribute('data-act', 'no-mic');
-      box.appendChild(U.el('div', { class: 'small', role: 'status' }, opts.required ? U.tx('The microphone is off on this device. Upload a voice memo, or skip this question.', '이 기기에서는 마이크를 쓸 수 없어요. 녹음 파일을 올리거나 이 문제를 건너뛰세요.') : U.tx('The microphone is off on this device. You can finish without recording.', '이 기기에서는 마이크를 쓸 수 없어요. 녹음 없이 완료해도 돼요.')));   // T117f required = 녹음 필수 단계
+      box.appendChild(U.el('div', { class: 'small', role: 'status' }, opts.idk ? U.tx('The microphone is off on this device. Upload a voice memo, or tap “I don’t know”.', '이 기기에서는 마이크를 쓸 수 없어요. 녹음 파일을 올리거나 “모르겠어요”를 누르세요.') : opts.required ? U.tx('The microphone is off on this device. Upload a voice memo, or skip this question.', '이 기기에서는 마이크를 쓸 수 없어요. 녹음 파일을 올리거나 이 문제를 건너뛰세요.') : U.tx('The microphone is off on this device. You can finish without recording.', '이 기기에서는 마이크를 쓸 수 없어요. 녹음 없이 완료해도 돼요.')));   // T117f required = 녹음 필수 단계
       if (opts.onNoMic) opts.onNoMic();
       box.appendChild(U.el('span', { class: 'tiny' }, U.tx('Or upload a voice memo: ', '녹음 파일을 올려도 돼요: ')));
       var f = U.el('input', { type: 'file', accept: 'audio/*', onchange: function () {

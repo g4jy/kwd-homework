@@ -113,6 +113,9 @@
     var ok = U.dayCache.usable ? U.dayCache.usable(c) : !!c && c.d.day.local_date === U.todayIn(c.d.student.tz);
     return ok ? c : null;
   };
+  /** 12/25 이 화면이 새 문항 유형을 안다는 표시(1판)를 화면을 열 때 늘 부르는 것에 실어 보냄: 새로 열 세트가 없는 학생(수시로 받는 학생이 다 끝낸 때)도 서버가 앎 (채점 5의 8번).
+   *  이름이 client_id 인 이유: 오늘 화면의 서버 캐시는 부른 글이 같아야 쓰이는데 이 칸은 열쇠에서 빠짐 → 옛 서버에서도 전과 같은 캐시를 씀. 선생님 미리 보기는 안 보냄 */
+  function ntMark() { return U.PREVIEW ? undefined : 'nt1'; }
   App.prototype.load = function (silent) {
     var self = this, t0 = Date.now(), gen = this._gen || 0;   // 11/23 gen: 이 불러오기가 시작된 뒤 '다음 과제 받기'를 눌렀으면 늦게 온 값(옛 세트)을 버림
     // T117 [다시 시도]는 앞 호출을 버리지 않음: 같은 묶음에서 먼저 온 답만 그림, 오류는 남은 호출이 없을 때만
@@ -146,7 +149,7 @@
     if (this._hist) this._hist.p.catch(function () { /* 받는 쪽(gotData)이 오류를 다룸 */ });
     var full = function () {
       var req = tk ? U.call('teacher.preview', { tkey: tk, key: self.key, dayset_id: U.hs('d') || '' })
-        : mk ? U.adv.run(self.key, Object.assign({}, mk, { resume: 1 })) : U.call('student.today', { key: self.key, n: n }, drew);   // T146zb 저장본으로 그렸으면 뒤에서 (줄 안 보임)
+        : mk ? U.adv.run(self.key, Object.assign({}, mk, { resume: 1 })) : U.call('student.today', { key: self.key, n: n, client_id: ntMark() }, drew);   // T146zb 저장본으로 그렸으면 뒤에서 (줄 안 보임)
       if (mk) { self._advancing = req; var adv0 = function () { if (self._advancing === req) self._advancing = null; self.box.flush(); }; req.then(adv0, adv0); }
       if (!tk) { self._pendToday = req; var clr = function () { if (self._pendToday === req) self._pendToday = null; }; req.then(clr, clr); }   // 11/23 '다음 과제 받기'가 이 호출을 같이 기다림(같은 무거운 호출을 또 부르지 않음)
       return req.then(function (d) {
@@ -160,7 +163,7 @@
         return g && g.then ? g.then(fin) : fin();   // T117 지난 세트(student.history) 실패도 아래 오류 화면으로 (전엔 빈 칸이 끝없이 남음)
       });
     };
-    var p = drew && !n && !tk && !mk ? U.call('student.ver', { key: this.key }, true).then(function (r) {
+    var p = drew && !n && !tk && !mk ? U.call('student.ver', { key: this.key, client_id: ntMark() }, true).then(function (r) {
       if ((self._gen || 0) !== gen) return;
       if (r && r.v && r.v === c.v) { if (window.KWD_PERF) window.KWD_PERF.ver_same = true; self._verSeen = r.v; self._verOk = r.orphan_ok; return self.afterServer(c.d, true); }
       return full();
@@ -261,7 +264,7 @@
   /** T146zy 열람 기록은 세트마다 한 번 (옛: 앱 한 번 → 날이 바뀐 탭은 새 날 열람이 안 감) */
   App.prototype.sendOpen = function (d) {
     if (!d || !d.day || d.day.opened_at || this.openSent === d.day.dayset_id) return;
-    this.openSent = d.day.dayset_id; U.call('student.open', { key: this.key, dayset_id: d.day.dayset_id }, true).catch(function () {});
+    this.openSent = d.day.dayset_id; U.call('student.open', { key: this.key, dayset_id: d.day.dayset_id, nt: 1 }, true).catch(function () {});
   };
   /* T146zy 탭·앱을 열어 둔 채 다음 날이 되면 옛 날 세트를 계속 보여 주던 것 (학생 11/02~04: 서버 흔적 0, 학생은 '했다').
    * 화면이 다시 보일 때·1분마다 학생 시간대 오늘과 비교 → 바뀌었으면 오늘 세트를 받음 (쓰는 중이면 목록으로 갈 때) */
@@ -328,7 +331,7 @@
       var p = it.payload || {}; if (p.dayset_id !== day.dayset_id) return;
       var t = day.tasks.filter(function (x) { return x.task_id === p.task_id; })[0]; if (!t) return;
       hit = true;
-      if (it.action === 'student.step') { var st = t.steps.filter(function (x) { return x.step_id === p.step_id; })[0]; if (st && !st.sub) { st.sub = { grade_status: 'pending', _local: 1, _failed: it.err || undefined, auto: null, feedback: [] }; self.localCard(t); } }
+      if (it.action === 'student.step') { var st = t.steps.filter(function (x) { return x.step_id === p.step_id; })[0]; var ik = !!(p.answer || {}).idk; if (st && (!st.sub || ik && st.sub._local)) { st.sub = { grade_status: 'pending', _local: 1, _failed: it.err || undefined, auto: null, feedback: [], _idk: ik ? 1 : undefined }; self.localCard(t); } }
       if (it.action === 'student.skip_task') { if (p.undo) self.localCard(t); else if (t.status !== 'sent' && t.status !== 'done') t.status = 'skipped'; }
     });
     if (hit) this.localRatio();
@@ -387,6 +390,7 @@
     // T146q (선생님 A8·A9) 서버 답(녹음은 10초 걸리기도)을 기다리지 않음: 이 기기에서 이 단계를 먼저 끝난 것으로 → 목록 숫자·다음 단계가 바로.
     // 보내기는 Outbox 가 뒤에서 차례로(화면 아래 '보내는 중' 알약, ui.js netBusy). 카드는 부르는 쪽이 바로 다음 카드를 그림
     var optimistic = true;   // T146w C3: 미리 보기도 학생과 같은 순서(앞 단계 답을 기다리지 않음) — 미리 보기 시험이 학생 화면 문제를 놓치지 않게
+    if (t.nt && ans && ans.text) (t._ntMine = t._ntMine || {})[st.step_id] = ans.text;   // 12/25 새 문항 유형: 읽기의 물음마다 내가 쓴 답
     if (ans && ans.text) { t._lastEn = ans.text; (this._mineEn = this._mineEn || {})[t.task_id] = ans.text; }   // T146u M4b 끝 화면 '내 답' (12/07 hw-14 다시 그려도 남게 화면에도)
     if (optimistic) { st.sub = { grade_status: 'sending', auto: null, feedback: [], _choice: ans ? ans.choice : undefined }; t._active = null; this.localCard(t); if (t.type !== 'cards' && t.type !== 'diag') this.rerenderList(); }
     Promise.all([m1, m2]).then(function (ms) {
@@ -403,12 +407,13 @@
       self.markDone(t, st);   // T146zs 폰의 완료 기록 (보내기 전에)
       return self.box.send('student.step', payload);
     }).then(function (res) {
+      if (t.nt) self.ntDraft(t, st, '');   // 12/25 서버나 기기 줄이 답을 받은 뒤에만 쓰던 글을 지움
       if (res.preview || res.queued) st.sub = { grade_status: res.preview ? 'preview' : 'pending', _local: res.queued ? 1 : undefined, auto: null, feedback: [], _choice: ans ? ans.choice : undefined, _typed: ans ? ans.typed : undefined };   // T146zf _local = 이 폰에만 (서버 아직)   // T146zb 고른 것 유지   // T125 옛 'will send when you are online' 알림 없앰(서버가 바쁠 때도 떠서 사실과 다름)
       else { st.sub = res.step; if (st.sub && ans && ans.typed) st.sub._typed = ans.typed; }
       t._active = null;
       self.mergeCard(t, res.card);   // T146zs 옛: t.status = res.card.status (앞 단계의 늦은 답 'doing' 이 끝난 문항을 0/1 로 되돌림)
       if (res.day && res.day.ratio > self.day.ratio) self.day.ratio = res.day.ratio;   // 진척 막대도 줄지 않게
-      if (U.CLEAN) { if (t._idkN && finished(t)) { t._idkN = 0; t._idk = 1; self.skipTask(t, true); } if (!res.preview && !res.queued && finished(t) && t.type !== 'cards' && t.type !== 'diag' && U.sentPop) U.sentPop(); }   // 12/24 서버가 받은 뒤에만
+      if (U.CLEAN) { if (t._idkN && finished(t)) { t._idkN = 0; if (!self.sendIdk(t)) { t._idk = 1; self.skipTask(t, true); } } if (!res.preview && !res.queued && finished(t) && t.type !== 'cards' && t.type !== 'diag' && U.sentPop) U.sentPop(); }   // 12/24 서버가 받은 뒤에만
       if (optimistic && self.open === t.task_id && !finished(t)) return;   // T146q 학생은 벌써 이 문항의 다음 단계를 하는 중 — 쓰던 것을 지우지 않게 다시 그리지 않음
       var away = self.open && self.open !== t.task_id;   // T146a 보내는 사이 다른 문항을 엶 → 그 화면(녹음·쓰던 답)은 다시 그리지 않고, 새 값은 닫을 때 받음
       if (!away && self.view === 'task' && finished(t)) self.rerenderList();
@@ -422,6 +427,33 @@
       U.toast(e.message === 'already submitted' ? U.tx('Already sent.', '이미 보냈어요.') : U.tx('Could not send this step — moving on.', '이 단계는 보내지 못했어요. 다음으로 넘어가요.') + ' (' + e.message + ')');
       if (!(self.open && self.open !== t.task_id)) self.rerenderList();
     });
+  };
+  /** 12/25 새 읽기: 물음 몇 개만 '모르겠어요'면 그 물음만 점수 없이 끝난 것으로 보냄(answer.idk) → 답한 물음의 채점은 그대로 보임. 답한 물음이 없으면 false(전처럼 문항을 건너뜀) */
+  App.prototype.sendIdk = function (t) {
+    var self = this;
+    if (t.nt !== 'read_q' || !t.steps.some(function (s) { return s.q !== undefined && s.sub && !s.sub._idk; })) return false;
+    t.steps.forEach(function (s) {
+      if (!s.sub || !s.sub._idk || s.sub._sent) return;
+      s.sub._sent = 1; if (U.PREVIEW) return;
+      self.markDone(t, s);
+      self.box.send('student.step', { key: self.key, dayset_id: self.day.dayset_id, task_id: t.task_id, step_id: s.step_id, answer: { idk: 1 }, time_ms: 0, dwell_ms: 0 }).then(function (res) {
+        if (!res || res.queued) return;
+        if (res.step) s.sub = res.step;
+        self.mergeCard(t, res.card);
+        if (self.open && self.open !== t.task_id) { self.dirty = true; return; }
+        self.rerenderList(); if (res.card && (res.card.status === 'sent' || res.card.status === 'done')) self.reloadDay();
+      }).catch(function () { /* 줄에 남아 다시 보냄 */ });
+    });
+    return true;
+  };
+  /** 12/25 새 유형의 쓰던 글을 이 폰에 남김(hw_draft: {세트|문항|단계: [글, 때]}, 14일·30개까지). v 없음 = 읽기, '' = 지움. 미리 보기는 이 탭에서만 */
+  App.prototype.ntDraft = function (t, st, v) {
+    var id = this.day.dayset_id + '|' + t.task_id + '|' + st.step_id, m = U.PREVIEW ? (this._dr = this._dr || {}) : U.store.get('hw_draft', {}), now = Date.now();
+    if (v === undefined) return (m[id] || [''])[0];
+    if (v) m[id] = [v, now]; else if (m[id]) delete m[id]; else return '';
+    var ks = Object.keys(m).sort(function (a, b) { return m[b][1] - m[a][1]; }); ks.forEach(function (k, i) { if (i >= 30 || now - m[k][1] > 14 * 864e5) delete m[k]; });
+    if (!U.PREVIEW) U.store.set('hw_draft', m);
+    return v;
   };
   /** 서버 답 없이(미리 보기·오프라인 저장·보내기 실패) 이 기기에서 카드 상태를 셈 */
   App.prototype.localCard = function (t) {
@@ -508,7 +540,7 @@
       .then(function (res) { if (res.queued) U.toast(U.tx('Saved — will send when you are online.', '저장했어요. 인터넷이 되면 보내요.')); else self.localRatio(); },
         function (e) { U.toast(U.tx('Skipped here, but not saved', '넘겼지만 저장하지 못했어요') + ' (' + e.message + ')'); });
     if (stay) return;
-    if (U.CLEAN && t._idk && t.type !== 'reading') { this.rerenderList(); return; }   // 12/24 모르겠어요 = 답을 보여 주고 그 자리에
+    if (U.CLEAN && t._idk && (t.type !== 'reading' || t.nt)) { this.rerenderList(); return; }   // 12/24 모르겠어요 = 답을 보여 주고 그 자리에
     this.afterTask(t);
   };
   /** 문항 하나를 끝내거나 넘긴 뒤: 다음 안 끝난 문항을 엶. 없으면 목록(결과) */

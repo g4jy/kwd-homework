@@ -29,6 +29,7 @@
     var i = t.steps.indexOf(st), hand = t.steps.some(function (s, j) { return s.kind === 'hand' && j < i; });
     if (t.type === 'mission') return U.tx('Say it', '말하기');
     if (t.type === 'sp_qa' && st.step_id === 's3' && !hand) return U.tx('Answer in Korean', '한국어로 대답하기');
+    if (t.type === 'write' && !hand) return U.tx('Say it in Korean', '한국어로 말하기');   // 12/25 내 이야기 말하기
     if (t.type === 'sp_en_ko' && !hand) return U.tx('Say it in Korean', '한국어로 말하기');
     return U.tx('Read aloud', '소리 내어 읽기');
   };

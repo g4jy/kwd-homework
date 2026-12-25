@@ -61,7 +61,7 @@ if (window.HW_CONFIG && HW_CONFIG.CLEAN) { document.documentElement.classList.ad
     window.HW_EARLY_SNAP = { key: k, at: Date.now(), p: p, obj: null };
   }
   if (!window.fetch) return;
-  var n = /[?&]n=([^&#]*)/.exec(q), b = { action: 'student.today', key: k, n: n ? decodeURIComponent(n[1]) : null };
+  var n = /[?&]n=([^&#]*)/.exec(q), b = { action: 'student.today', key: k, n: n ? decodeURIComponent(n[1]) : null, client_id: 'nt1' };   // client_id = student.js ntMark 와 같게 (글이 다르면 두 번 부름)
   try { b.tz_client = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* 없음 */ }
   var tp = fetch(HW_CONFIG.API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   tp.catch(function () { /* ui.js 가 다시 보냄 */ });

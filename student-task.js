@@ -53,7 +53,7 @@
       if (!tok || /^\s+$/.test(tok)) { box.appendChild(document.createTextNode(tok)); return; }
       var core = (tok.match(/[가-힣]+/) || [''])[0], g = (opts.gloss || {})[core];
       if (g && U.glossOk && !U.glossOk(core, g)) g = null;   // T146t R35
-      var sp = el('span', { class: 'w' + (g ? ' g' : ''), 'data-w': core, onclick: function (e) {
+      var sp = el('span', { class: 'w' + (g && !g.p ? ' g' : ''), 'data-w': core, onclick: function (e) {
         if (!core) return;
         var sel = window.getSelection && window.getSelection(); if (sel && String(sel).trim().length > 1) return;   // 끌어서 고르는 중
         e.stopPropagation();
@@ -564,6 +564,8 @@
     return x ? el('div', { class: 'tiny lit-line', lang: 'en', 'data-act': 'en-lit', style: { marginTop: '4px', fontStyle: 'italic', overflowWrap: 'anywhere' } }, 'lit. ' + x) : null;
   }
   App.prototype.modelBox = function (t) {
+    var self = this;
+    if (t.nt === 'read_q') return t._idk ? el('div', { 'data-act': 'read-answers' }, t.steps.filter(function (s) { return s.q !== undefined; }).map(function (s) { return readRes(t, s, s.sub ? self.stepResult0(t, s) : null); })) : el('span');   // 12/25 마지막 물음에서 모르겠어요
     var mk = t._idk || t.steps.some(function (s) { return s.sub; }) ? unmk(t) || {} : {};
     if (mk.m || mk.s || mk.e) { t = Object.create(t); if (t.type === 'sp_ko_en' && !(t.en_answers || []).length) t.en_answers = [mk.m]; if (t.type === 'sp_en_ko' && !(t.ko_answers || []).length) t.ko_answers = [mk.m]; if (t.type === 'sp_qa' && !t.model_a) t.model_a = mk.m; if ((t.type === 'grammar' || t.type === 'write') && !t.model) t.model = mk.m; if (t.type === 'ctx' && !t.full) { t.full = mk.m; t.sentence_en = t.sentence_en || mk.s; } if (t.type === 'listen' && !t.text_ko) { t.text_ko = mk.m; t.en = t.en || mk.e; } }
     var m = null;
@@ -578,10 +580,10 @@
     if (dl && dl.length) return el('div', { class: 'res wait', style: { marginTop: '10px' }, 'data-act': 'dialogue-lines' }, el('span', { class: 'tiny' }, U.tx('The conversation', '들은 대화')),
       dl.map(function (x) { return el('div', { style: { marginTop: '6px' } }, el('span', { class: 'tiny' }, x.speaker === 'student' ? U.tx('Student', '학생') : U.tx('Teacher', '선생님')), el('div', { lang: 'ko' }, x.text_ko), x.en ? el('div', { class: 'tiny', lang: 'en' }, x.en) : null); }));
     if (!m) return el('span');
-    var korean = /[가-힣]/.test(m), mLine = el('div', { class: 'model-line', 'data-act': 'model-line' }, el('span', { lang: 'ko' }, m));
+    var korean = /[가-힣]/.test(m), mLine = el('div', { class: 'model-line' + (t.nt ? ' lines' : ''), 'data-act': 'model-line' }, el('span', { lang: 'ko' }, m));
     if (korean && t.type !== 'listen') ttsFind(m).then(function (id) { if (id) mLine.appendChild(speakBtn(m)); });   // T146zq 모범 답 소리 = 선생님 소리 있을 때만(R53)
     return el('div', { class: 'res wait', style: { marginTop: '10px' }, 'data-act': 'model-box' }, el('span', { class: 'tiny' }, (t.type === 'sp_qa' || t.type === 'write') ? (t.steps.some(function (s) { return s.sub && s.sub.auto && /^(error|meaning_diff)$/.test(s.sub.auto.verdict || ''); }) ? U.tx('Example answer', '답 예시') : U.tx('Another possible answer', '다른 답 예')) : t.type === 'listen' ? U.tx('What you heard', '들은 문장') : U.tx('Model answer', '모범 답')), mLine,
-      korean ? pronLine(m) : null, t.type === 'ctx' && t.sentence_en ? el('div', { class: 'tiny', lang: 'en' }, t.sentence_en) : null, t.type === 'sp_ko_en' ? litNode(t) : null, t.type === 'listen' && t.en ? el('div', { class: 'tiny', lang: 'en' }, t.en) : null);
+      korean && !/^(trm|own_write|own_say|listen_q)$/.test(t.nt || '') ? pronLine(m) : null, t.nt && t.type === 'listen' && t._idk && (mk.k || [])[0] ? el('div', { class: 'small', 'data-act': 'right-answer' }, U.tx('Answer ', '정답 '), el('b', { lang: 'en' }, mk.k[0])) : null, t.type === 'ctx' && t.sentence_en ? el('div', { class: 'tiny', lang: 'en' }, t.sentence_en) : null, t.type === 'sp_ko_en' ? litNode(t) : null, t.type === 'listen' && t.en ? el('div', { class: 'tiny', lang: 'en' }, t.en) : null);
   };
   /** T109e AI 한 줄 의견: 한국어 설정이면 comment_ko (채점기가 줌). 선생님이 고친 의견(edited)은 선생님 글 그대로 */
   function cmt(a) { return U.lang() === 'ko' && a.comment_ko && !a.edited ? a.comment_ko : a.comment_en; }
@@ -592,7 +594,7 @@
   function scene(t) { return U.lang() === 'ko' ? t.scene_ko || SCENE_KO[t.scene_en] || t.scene_en : t.scene_en; }
   /* T146zb 고르기 결과 = 맞음/아쉬움 + '고른 것' + (틀리면) '정답' 두 줄 */
   function choiceRes(t, chosen, ok, answer, act) {
-    var lg = t.type === 'listen' ? 'en' : 'ko';
+    var lg = optLang(t, answer || chosen);
     return el('div', { class: 'res ' + (ok ? 'ok' : 'bad'), 'data-act': act, 'data-ok': ok ? '1' : '0' },
       el('div', { style: { fontWeight: 600 } }, ok ? U.tx('Correct', '맞아요') : U.tx('Not this one', '아쉬워요')),   // 12/11 HW2 새 짜임 라절 문구 (탓하지 않는 말, 느낌표 없음)
       chosen != null ? el('div', { class: 'small', 'data-act': 'your-choice' }, U.tx('You picked ', '고른 답 '), el('b', { lang: lg }, chosen)) : null,
@@ -610,18 +612,48 @@
     });
     return el('span', { lang: 'ko' }, parts.filter(function (p) { return p !== ''; }));
   }
+  /* ---------- 12/25 새 문항 유형 (t.nt). 이름과 규칙 = kwd-ops tools/task_types.py, 단계 = Code.gs NT_. nt 가 없는 과제는 아무것도 안 바뀜 ---------- */
+  function optsOf(t, st) { var q = t.nt === 'read_q' && st && st.q !== undefined ? (t.questions || [])[st.q] : null; return q ? q.options || null : t.options || null; }
+  function optLang(t, x) { return t.nt ? (/[가-힣]/.test(String(x)) ? 'ko' : 'en') : t.type === 'listen' ? 'en' : 'ko'; }
+  /** 맞는 보기의 글 (읽기는 물음마다). 서버가 섞어 보낸 정답 묶음에서 */
+  function rightOf(t, st) { var mk = unmk(t) || {}; if (t.nt !== 'read_q') return mk.k || null; var x = ((t.model_answers || []).length ? t.model_answers : mk.q || [])[st.q]; return x ? [x] : null; }
+  function isIdk(s) { return !!s && (!!s._idk || (s.auto || {}).status === 'idk'); }   // 모르겠어요로 비운 물음 (이 기기에서 방금 · 서버에서)
+  /** 새 유형의 쓰는 칸: 글에 맞춰 늘어나고, 쓰던 글을 폰에 남겨 다시 열면 이어서 씀 */
+  function keepWriting(app, t, st, box) {
+    var ta = box.querySelector('textarea'); if (!ta) return;
+    var fit = function () { if (!ta.offsetParent) return; ta.style.overflowY = 'hidden'; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + ta.offsetHeight - ta.clientHeight) + 'px'; };
+    var old = app.ntDraft(t, st); if (old && !ta.value) { ta.value = old; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+    ta.addEventListener('input', function () { fit(); app.ntDraft(t, st, ta.value.trim() ? ta.value : ''); });
+    ta.addEventListener('focus', fit); [0, 60, 300].forEach(function (ms) { setTimeout(fit, ms); });
+  }
+  /** 여러 문장: 어느 문장이 틀렸나 */
+  function sentsNode(a) {
+    var bad = (a.sents || []).filter(function (x) { return x && x.ok === false; }); if (!bad.length || (a.sents || []).length < 2) return null;
+    return el('div', { class: 'small', 'data-act': 'sents' }, bad.slice(0, 3).map(function (x) { var w = U.lang() === 'ko' ? x.why_ko || x.why_en : x.why_en || x.why_ko; return el('div', null, el('b', null, U.tx('Sentence ' + x.n, x.n + '번째 문장')), w ? ': ' + w : ''); }));
+  }
+  /** 읽기의 물음 하나: 물음 + 내가 쓴 답 + 결과 + 모범 답 */
+  function readRes(t, st, rs) {
+    var s = st.sub || {}, q = (t.questions || [])[st.q] || {}, m = (rightOf(t, st) || [])[0], idk = isIdk(s) || t._idk && !s.answer, mine = (s.answer || {}).typed || (s.answer || {}).text || s._typed || (t._ntMine || {})[st.step_id];
+    var box = el('div', { class: 'lines', 'data-act': 'read-res', 'data-step': st.step_id }, el('p', { class: 'steplbl', lang: /[가-힣]/.test(q.q || '') ? 'ko' : 'en' }, q.q || ''));
+    if (rs) [].slice.call(rs.querySelectorAll('[data-act="sending-note"]')).forEach(function (x) { x.remove(); });
+    var has = rs && rs.getAttribute('data-act') !== 'sending-note' && rs.textContent.trim();
+    if (mine && !(has && rs.querySelector('[data-act="your-sentence"]')) && st.kind !== 'choice') box.appendChild(el('div', { class: 'small', 'data-act': 'your-answer' }, U.tx('You wrote: ', '쓴 답: '), el('b', { lang: /[가-힣]/.test(mine) ? 'ko' : 'en' }, mine)));
+    if (has) box.appendChild(rs);
+    if (m && (st.kind !== 'choice' || idk) && !(has && rs.querySelector('[data-act="model"]'))) box.appendChild(el('div', { class: 'res wait', 'data-act': 'model-box' }, el('span', { class: 'tiny' }, U.tx('Model answer', '모범 답')), el('div', { lang: /[가-힣]/.test(m) ? 'ko' : 'en' }, m)));
+    return box;
+  }
   function why(a) { return U.lang() === 'ko' ? a.why_ko || a.why_en : a.why_en || a.why_ko; }
   function verdictCard(t, st, a) {
     var vk = (a.status === 'correct' || (a.edited && /^Correct\b/i.test(a.comment_en || ''))) && (a.verdict === 'error' || a.verdict === 'meaning_diff') ? 'same' : a.verdict;
     var v = VERDICT[vk]; if (!v) return null;
-    var free = t.type === 'sp_qa' || t.type === 'write' || st.kind === 'ko_answer', w = why(a), mine = a.ocr_text || ((st.sub && st.sub.answer && st.sub.answer.typed) || '');
-    var cTx = cmt(a), showCmt = cTx && cTx !== w && (a.edited || a.text_by === 'ai_review' || !w);
-    return el('div', { class: 'res ' + v[0], 'data-act': 'verdict', 'data-v': vk },
+    var free = t.type === 'sp_qa' || t.type === 'write' || st.kind === 'ko_answer', w = why(a), mine = a.by_meaning ? a.transcript : a.ocr_text || ((st.sub && st.sub.answer && st.sub.answer.typed) || '');
+    var cTx = cmt(a), showCmt = cTx && cTx !== w && (a.edited || a.text_by === 'ai_review' || !w && !t.nt);
+    return el('div', { class: 'res ' + v[0] + (t.nt ? ' lines' : ''), 'data-act': 'verdict', 'data-v': vk },
       el('div', { style: { fontWeight: 600 } }, free && v[0] === 'ok' ? U.tx('Your answer works ✓', '좋은 답이에요 ✓') : U.tx(v[1], v[2])),   // T125 열린 답 = 판정 먼저, 예시는 다른 답 예
-      mine ? el('div', { class: 'small', 'data-act': 'your-sentence' }, (a.typed || !a.ocr_text) ? U.tx('You wrote: ', '쓴 답: ') : U.tx('We read: ', '읽은 글자: '), marked(mine, vk === 'same' ? [] : a.wrong)) : null,
+      mine ? el('div', { class: 'small', 'data-act': 'your-sentence' }, a.by_meaning ? U.tx('We heard: ', '들린 말: ') : (a.typed || !a.ocr_text) ? U.tx('You wrote: ', '쓴 답: ') : U.tx('We read: ', '읽은 글자: '), marked(mine, vk === 'same' ? [] : a.wrong)) : null,
       vk === 'error' && a.corrected && a.corrected !== mine ? el('div', { class: 'small', 'data-act': 'fixed' }, U.tx('Fixed: ', '고친 문장: '), U.diffNode(mine, a.corrected)) : null,
-      vk !== 'same' && a.model ? el('div', { class: 'small', 'data-act': 'model' }, free ? U.tx('Example: ', '답 예시: ') : U.tx('Model: ', '모범 문장: '), el('span', { lang: 'ko' }, a.model)) : null,
-      w ? el('div', { class: 'small', 'data-act': 'why', lang: w === a.why_ko ? 'ko' : 'en' }, w) : null,
+      vk !== 'same' && a.model && (!t.nt || t.nt === 'read_q') ? el('div', { class: 'small', 'data-act': 'model' }, free ? U.tx('Example: ', '답 예시: ') : U.tx('Model: ', '모범 문장: '), el('span', { lang: 'ko' }, a.model)) : null,
+      (v[0] !== 'ok' && sentsNode(a)) || (w ? el('div', { class: 'small', 'data-act': 'why', lang: w === a.why_ko ? 'ko' : 'en' }, w) : null),
       showCmt ? cmtNode(a, 'small') : null);
   }
   /* T146zj 녹음 결과 '모범 소리 듣고 다시': 선생님 녹음(또는 선생님 클론, tts/ 목록)에 있는 문장일 때만 단추. 없으면 단추 없음(브라우저 TTS 안 씀).
@@ -749,33 +781,37 @@
     var best = al.filter(function (x) { return koToks(x).join(' ') === ck.target; })[0] || al[0], sp = spotDiff(typed, best);
     return sp ? card('close', U.tx('Different from the model answer', '모범 답과 다른 곳'), el('div', { class: 'small', 'data-act': 'local-diff' }, el('b', { lang: 'ko' }, sp.x || '—'), ' → ', el('b', { lang: 'ko' }, sp.y || '—'))) : null;
   }
-  App.prototype.stepResult = function (t, st) {
+  App.prototype.stepResult = function (t, st) {   // 12/25 읽기의 물음은 물음과 모범 답을 함께
+    var rs = this.stepResult0(t, st);
+    return t.nt === 'read_q' && st.q !== undefined && st.sub ? readRes(t, st, rs) : rs;
+  };
+  App.prototype.stepResult0 = function (t, st) {
     var s = st.sub, box = el('div', { class: 'step-res' }), self = this;
     if (s.local_error && s.local_error !== 'already submitted' && st._retry) return el('div', { class: 'res bad', 'data-act': 'send-failed' }, el('div', { class: 'small' }, U.tx('This answer was not sent.', '이 답을 보내지 못했어요.')),   // T146u M4b 보내기 실패 → 다시 보내기
       btn(U.tx('Send again', '다시 보내기'), 'sm', function () { var r = st._retry; st._retry = null; r(); }, { 'data-act': 'resend' }));
-    if (s.grade_status === 'pending' && s._choice !== undefined && st.kind === 'choice' && t.options) {   // T146zb 인터넷 없어 기기에 줄 선 고르기도 바로 결과
-      var qm = unmk(t) || {}, qc = t.options[s._choice];
+    if (s.grade_status === 'pending' && s._choice !== undefined && st.kind === 'choice' && optsOf(t, st)) {   // T146zb 인터넷 없어 기기에 줄 선 고르기도 바로 결과
+      var qm = { k: rightOf(t, st) }, qc = optsOf(t, st)[s._choice];
       if (qc != null && qm.k && qm.k.length) return choiceRes(t, qc, qm.k.indexOf(qc) >= 0, qm.k.join(' / '), 'local-result');
     }
     // T125b 선생님 11/10: 기기 바로 판정(localCheck) 끔 — AI 없이 글자 비교는 의미 없음, 모범 답만. 고르기·단어 시험의 코드 정답 대조는 그대로
-    if (s._idk) return null;   // 12/24 모르겠어요로 비운 단계
+    if (isIdk(s)) return null;   // 12/24 모르겠어요로 비운 단계
     if (isWaiting(s)) return null;
     if (s._local) return st.kind === 'hand' || st.kind === 'ko_answer' ? el('div', { class: 'tiny', 'data-act': 'sending-note', 'data-hand': '1' }, U.tx('Dongjae will check this after it is sent.', '보내고 나면 선생님이 확인해요.')) : null;   // T125 옛 '이 폰에 저장 · 인터넷이 되면' 줄(단계마다 반복, 위 띠와 말이 다름) 없앰 — 보내는 상태는 위 띠 하나
     if (s.grade_status === 'sending') {   // T146q A9 · T146u M4b 고르기는 서버 답 전에 맞고 틀림을 바로 (정답 = mkPack_ k)
-      var mk = unmk(t) || {}, ch = st.kind === 'choice' && s._choice !== undefined && t.options ? t.options[s._choice] : null;
+      var mk = { k: rightOf(t, st) }, ch = st.kind === 'choice' && s._choice !== undefined && optsOf(t, st) ? optsOf(t, st)[s._choice] : null;
       if (ch !== null && mk.k && mk.k.length) return choiceRes(t, ch, mk.k.indexOf(ch) >= 0, mk.k.join(' / '), 'local-result');
-      if (ch !== null) return el('div', { class: 'res wait', 'data-act': 'sending-note' }, U.tx('Your choice: ', '고른 것: '), el('b', { lang: t.type === 'listen' ? 'en' : 'ko' }, ch));
+      if (ch !== null) return el('div', { class: 'res wait', 'data-act': 'sending-note' }, U.tx('Your choice: ', '고른 것: '), el('b', { lang: optLang(t, ch) }, ch));
       return el('div', { class: 'tiny', 'data-act': 'sending-note', 'data-hand': (st.kind === 'hand' || st.kind === 'ko_answer') ? '1' : null }, (st.kind === 'hand' || st.kind === 'ko_answer') && !U.PREVIEW ? U.tx('Sending… Your mark comes a few minutes after it is saved.', '보내는 중… 저장되면 몇 분 뒤에 채점 결과가 나와요.') : U.tx('Sending…', '보내는 중…'));   // T146zx 선생님 11/04: 저장 전엔 '보내는 중'(옛 T146zb '저장했어요 ✓'는 보내기 전에도 떠서 틀림) — 위 색 띠가 Done ✓ 로 바뀜
     }
     if (s.grade_status === 'preview') {   // T146zb 미리 보기도 고르기는 고른 것·정답 (모범 답 묶음이 있을 때)
-      var pm = unmk(t) || {}, pc = st.kind === 'choice' && s._choice !== undefined && t.options ? t.options[s._choice] : null;
+      var pm = { k: rightOf(t, st) }, pc = st.kind === 'choice' && s._choice !== undefined && optsOf(t, st) ? optsOf(t, st)[s._choice] : null;
       var pn = el('div', { class: 'tiny', 'data-act': 'preview-note' }, U.tx('Preview — not saved', '미리 보기 — 저장하지 않았어요'));
       if (pc !== null && pm.k && pm.k.length) { box.appendChild(choiceRes(t, pc, pm.k.indexOf(pc) >= 0, pm.k.join(' / '), 'local-result')); box.appendChild(pn); return box; }
       return pn;
     }   // T119 미리 보기에서도 다음 단계로
     var a = s.auto || {};
     if (st.kind === 'choice') {
-      var an = s.answer || {}, chS = an.choice !== undefined && t.options ? t.options[an.choice] : s._choice !== undefined && t.options ? t.options[s._choice] : null;
+      var an = s.answer || {}, op = optsOf(t, st), chS = an.choice !== undefined && op ? op[an.choice] : s._choice !== undefined && op ? op[s._choice] : null;
       box.appendChild(choiceRes(t, chS, a.status === 'correct', a.correct, 'choice-result'));
     } else if (st.kind === 'dictation') {
       var c3 = a.status === 'correct' ? 'ok' : a.status === 'close' ? 'close' : 'bad';
@@ -783,6 +819,8 @@
     } else if (st.kind === 'read') {
       box.appendChild(el('div', { class: 'tiny' }, (a.looked_up || []).length ? U.tx('Words you looked up come back in review: ', '찾아본 낱말은 복습에 다시 나와요: ') + a.looked_up.join(', ') : U.tx('Read ✓', '읽음 ✓')));
     } else if ((st.kind === 'hand' || st.kind === 'ko_answer') && a.verdict && VERDICT[a.verdict]) {   // T146zg (edited 포함: 선생님 확정 후에도 카드 유지)
+      box.appendChild(verdictCard(t, st, a));
+    } else if (st.kind === 'record' && a.by_meaning && VERDICT[a.verdict]) {   // 12/25 말로 한 답을 뜻으로 채점한 것
       box.appendChild(verdictCard(t, st, a));
     } else if (st.kind === 'record' && a.release && (s.grade_status === 'auto_checked' || s.grade_status === 'teacher_reviewed')) {   // T146zg 문장 말하기 (선생님 확인 뒤에도 유지)
       box.appendChild(heardCard(a, t, st, this));
@@ -795,7 +833,7 @@
         cmtNode(a, 'small')));
     } else if (st.kind === 'type_en' && s.grade_status !== 'teacher_reviewed') {
       var c2 = a.status === 'correct' ? 'ok' : a.status === 'close' ? 'close' : 'bad';
-      box.appendChild(el('div', { class: 'res ' + c2 }, a.ocr_text && !(s.answer || {}).text ? el('div', { class: 'small', 'data-act': 'heard' }, (s.answer || {}).mode === 'audio' ? U.tx('What we heard: ', '들린 말: ') : U.tx('What we read: ', '읽은 글자: '), el('span', { lang: 'en' }, a.ocr_text)) : null, cmtNode(a, '') || U.tx('Checked', '확인함'), a.corrected && a.status !== 'correct' ? el('div', { class: 'small' }, U.tx('Better: ', '더 좋은 답: '), el('span', { lang: 'en' }, a.corrected)) : null));
+      box.appendChild(el('div', { class: 'res ' + c2 }, a.ocr_text && !(s.answer || {}).text ? el('div', { class: 'small', 'data-act': 'heard' }, (s.answer || {}).mode === 'audio' ? U.tx('What we heard: ', '들린 말: ') : U.tx('What we read: ', '읽은 글자: '), el('span', { lang: 'en' }, a.ocr_text)) : null, cmtNode(a, '') || U.tx('Checked', '확인함'), sentsNode(a), a.corrected && a.status !== 'correct' ? el('div', { class: 'small' }, U.tx('Better: ', '더 좋은 답: '), el('span', { lang: 'en' }, a.corrected)) : null));
     }
     (s.feedback || []).forEach(function (f) {
       if (f.source !== 'teacher') return;
@@ -819,7 +857,7 @@
     if (t.type !== 'reading' && t.type !== 'mission' && wrote && (t._lastImg || myTx)) slot.appendChild(el('div', { class: 'mine', 'data-act': 'my-writing' }, el('p', { class: 'steplbl' }, U.tx('Your answer — read it aloud', '내 답 — 소리 내어 읽어요')),
       t._lastImg ? el('img', { class: 'thumb', src: t._lastImg, alt: U.tx('Your answer', '내 답') }) : el('div', { class: 'prompt-big', lang: 'ko', style: { fontSize: '19px' } }, myTx)));
     else if (t.type === 'grammar' && !chosen) slot.appendChild(el('div', { class: 'tiny' }, U.tx('Read the sentence you wrote.', '내가 쓴 문장을 읽어요.')));
-    else if (t.type === 'sp_en_ko') slot.appendChild(el('div', { class: 'tiny' }, U.tx('Read your own Korean sentence aloud.', '내가 쓴 한국어 문장을 소리 내어 읽어요.')));
+    else if (t.type === 'sp_en_ko' && t.nt !== 'say') slot.appendChild(el('div', { class: 'tiny' }, U.tx('Read your own Korean sentence aloud.', '내가 쓴 한국어 문장을 소리 내어 읽어요.')));
   };
   /** T146zx 말하기 단서: 서버 cues(생성기, 차례별) > 글에서 나눔(옛 과제). 나열 아니면 null */
   App.prototype.cuesOf = function (t, turn) {
@@ -836,7 +874,7 @@
     var CL = U.CLEAN, cardB = !!t._cardB;   // T146zd B안 카드: 버튼·이름표와 같은 말은 안 씀
     function setReady(v, note) { doneBtn.disabled = !v; if (CL) { why.hidden = true; if (st.kind === 'record') { var had = !!(note === '' || mustRec); doneBtn.textContent = had ? U.tx('Next', '다음') : U.tx('Skip', '건너뛰기'); doneBtn.setAttribute('data-label', doneBtn.textContent); doneBtn.className = had ? 'btn pri' : 'btn'; } return; } why.textContent = note || (!v && WHY[st.kind] && !(cardB && st.kind === 'choice') ? U.tx(WHY[st.kind][0], WHY[st.kind][1]) : ''); why.hidden = !why.textContent; }
     var recNote = U.tx('Recording is optional.', '녹음은 선택이에요.');
-    var mustRec = st.kind === 'record' && !!st.must_record, recNeed = U.tx('Please record once to finish', '한 번 녹음하면 끝나요');   // T117f '다시 녹음' 안내가 붙었던 단계만 녹음 필수
+    var mustRec = st.kind === 'record' && (!!st.must_record || !!(t.nt && CL && t.steps.length === 1)), recNeed = U.tx('Please record once to finish', '한 번 녹음하면 끝나요');   // T117f '다시 녹음' 안내가 붙었던 단계만 녹음 필수
     // T094 (선생님 11/07) 정답이 정해진 한국어 칸(번역·문형·빈칸 문장 손글씨, 받아쓰기) = 글자 수 모양 + [힌트]. 5어절 넘으면 단서 줄('문장 하나')만
     var shT = koTarget(t, st), shSt = { used: !!(t._hint && t._hint[st.step_id]), mask: koMask(t), onHint: function () { (t._hint = t._hint || {})[st.step_id] = 1; } };
     var shNode = shT && U.koShape(shT, shSt) && !U.koShape(shT, shSt).sentence ? U.shapeRow(shT, shSt) : null;
@@ -869,7 +907,7 @@
       // T119 녹음은 선택: 녹음 없이 완료하면 소리 없이 기록 (마이크 거부·고장이어도 갇히지 않음)
       // T126c 소리 없이 들어온 녹음(0초·무음)은 보내지 않고 다시 녹음 · 수업 시각이면 안내 1줄 · 녹음 없이 끝내기는 [Finish without recording] 한 번 더 (T117f 필수 단계는 그대로 막음)
       var noSnd = U.tx('Record again, or finish without recording', '다시 녹음하거나 녹음 없이 끝내세요');   // 빨간 줄(위젯) = 무엇이 잘못됐나, 이 줄 = 할 일
-      var w = U.recWidget({ label: CL ? U.recLabel(t, st) : U.tx('Record', '녹음'), max: t.type === 'reading' ? 180 : t.type === 'mission' ? 60 : 45, required: mustRec, inClass: U.inClassNow(((self.data || {}).student || {}).class_win),
+      var w = U.recWidget({ label: CL ? U.recLabel(t, st) : U.tx('Record', '녹음'), max: t.type === 'reading' ? 180 : t.type === 'mission' ? 60 : 45, required: mustRec, idk: !!(t.nt && CL && t.steps.length === 1), inClass: U.inClassNow(((self.data || {}).student || {}).class_win),
         onReady: function (r, why) { if (mustRec && !r) setReady(false, recNeed); else if (!r && why && why.silent) setReady(!!CL, noSnd); else setReady(true, r ? '' : recNote); },
         onSkip: function () { setReady(true, recNote); },
         onNoMic: function () { if (mustRec) setReady(false, recNeed); else setReady(true); } });
@@ -882,6 +920,7 @@
       return b;
     } else if (st.kind === 'type_en' && (U.enMode() || 'type') !== 'type') {
       var em = U.enMode(), got = null;
+      if (t.nt === 'read_q') b.appendChild(qBox(t, st, (t.questions || [])[st.q] || {}));
       if (!CL) b.appendChild(el('div', { class: 'tiny', 'data-act': 'en-mode-note' }, em === 'speak' ? U.tx('Say your answer in English.', '답을 영어로 말하세요.') : U.tx('Write your answer in English on paper, then take a photo.', '답을 영어로 종이에 쓰고 사진을 찍으세요.')));
       if (em === 'speak') {
         var wE = U.recWidget({ label: CL ? U.tx('Say it in English', '영어로 말하기') : U.tx('Record', '녹음'), max: 45, onReady: function (r) { got = r ? { blob: r.blob, mime: r.mime, sec: r.sec } : null; setReady(!!got); } });
@@ -900,7 +939,8 @@
       b.appendChild(this.enModeLink(t));
       setReady(false);
     } else if (st.kind === 'type_en') {
-      var inp = U.textInput({ multi: CL, value: CL ? t._enDraft || '' : '', label: U.tx('Your answer in English', '영어로 답 쓰기'), placeholder: CL ? 'English' : t.type === 'sp_qa' ? U.tx('The question means…', '질문 뜻 (영어로)…') : U.tx('In English…', '영어로…'), lang: 'en', onChange: function (v) { if (CL) t._enDraft = v; setReady(v.trim().length > 1); }, onEnter: function () { if (!doneBtn.disabled) doneBtn.click(); } });
+      if (t.nt === 'read_q') b.appendChild(qBox(t, st, (t.questions || [])[st.q] || {}));
+      var inp = U.textInput({ multi: CL, value: CL && !t.nt ? t._enDraft || '' : '', label: U.tx('Your answer in English', '영어로 답 쓰기'), placeholder: CL ? 'English' : t.type === 'sp_qa' ? U.tx('The question means…', '질문 뜻 (영어로)…') : U.tx('In English…', '영어로…'), lang: 'en', onChange: function (v) { if (CL) t._enDraft = v; setReady(v.trim().length > 1); }, onEnter: function () { if (!doneBtn.disabled) doneBtn.click(); } });
       b.appendChild(inp); getAns = function () { return { text: inp.value.trim() }; };
       b.appendChild(this.enModeLink(t));
       setTimeout(function () { inp.focus({ preventScroll: true }); }, 30);
@@ -915,8 +955,9 @@
       getMedia = function () { return pad.export().then(function (m) { if (m.typed !== undefined) { t._lastTyped = m.typed; t._lastImg = null; } else { t._lastImg = 'data:' + m.mime + ';base64,' + m.b64; t._lastTyped = null; } setTimeout(function () { self.fillMine(t); }, 0); return m; }); };   // T146w C3 녹음 화면이 먼저 그려졌으면 채움
     } else if (st.kind === 'choice') {
       // T146zb (선생님 11/01 학생) 누르면 고른 표시만 → [Check] 를 눌러야 채점 (다시 고를 수 있음). 결과에 고른 것 + 정답
+      if (t.nt === 'read_q') b.appendChild(qBox(t, st, (t.questions || [])[st.q] || {}));
       var opts = el('div', { class: 'opts', role: 'radiogroup' }), pickK = null;
-      t.options.forEach(function (o, k) { opts.appendChild(el('button', { class: 'opt', type: 'button', lang: t.type === 'listen' ? 'en' : 'ko', role: 'radio', 'aria-checked': 'false', 'data-opt': String(k), onclick: function (e) {
+      optsOf(t, st).forEach(function (o, k) { opts.appendChild(el('button', { class: 'opt', type: 'button', lang: optLang(t, o), role: 'radio', 'aria-checked': 'false', 'data-opt': String(k), onclick: function (e) {
         if (opts._sent) return; pickK = k;
         [].forEach.call(opts.children, function (x) { var on = x === e.currentTarget; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
         setReady(true);
@@ -953,12 +994,13 @@
       var w2 = U.recWidget({ label: U.tx('Say it', '말하기'), max: 60, onReady: function (r) { rec = r; setReady(padReady || !!rec, padReady && !rec ? recNote : ''); } });
       if (CL) { sayBox.hidden = true; sayBox.appendChild(w2.node); b.insertBefore(sayBox, pad2.node); } else b.appendChild(w2.node);
       setReady(false);
-      getAns = function () { var o = { mode: padReady ? 'canvas' : 'audio', sec: rec ? rec.sec : 0 }; if (enInp && enInp.value.trim()) o.en = enInp.value.trim(); return o; };
+      getAns = function () { var o = { mode: padReady ? 'canvas' : 'audio', sec: rec ? rec.sec : 0 }, ta = t.nt && pad2.node.querySelector('textarea,input[type="text"]'); if (ta && ta.offsetParent && ta.value.trim()) (t._ntMine = t._ntMine || {})[st.step_id] = ta.value.trim(); if (enInp && enInp.value.trim()) o.en = enInp.value.trim(); return o; };
       getMedia = function () { return padReady ? pad2.export() : Promise.resolve(null); };
       getMedia2 = function () { return rec ? U.blobToB64(rec.blob).then(function (b64) { return { b64: b64, mime: rec.mime }; }) : Promise.resolve(null); };
     }
     if (st.kind === 'type_en' || st.kind === 'hand' || st.kind === 'dictation') setReady(!!(CL && st.kind === 'type_en' && inp && inp.value.trim().length > 1));
     if (shNode) { var g0 = getAns; getAns = function () { var o = g0 ? g0() : {}; if (shSt.used) o.hint = 1; return o; }; }   // T094 서버가 점수 상한·선생님 화면 '힌트 씀'
+    if (t.nt) keepWriting(this, t, st, b);
     b.appendChild(why);
     b.appendChild(el('div', { class: 'actions' }, doneBtn));
     return b;

@@ -364,17 +364,20 @@
   }
   /* 단어 카드 밖 문항: 문제 + 지금 단계 하나. 단계의 「완료」 버튼은 아래 고정줄로 */
   App.prototype.promptNode = function (t) {
-    if (t.type === 'sp_ko_en') return this.markable(t.ko, { cls: 'prompt2 mat2', task_id: t.task_id, where: 'sentence' });   // T146u M5 재료 상자
-    if (t.type === 'sp_en_ko') { var lit2 = H.litNode ? H.litNode(t) : null; return t.form || lit2 ? el('div', { class: 'pgroup' }, el('div', { class: 'prompt2 en mat2', lang: 'en' }, t.en), lit2, t.form ? el('p', { class: 'dir2 form2', lang: 'en', 'data-act': 'form-hint' }, t.form) : null) : el('div', { class: 'prompt2 en mat2', lang: 'en' }, t.en); }   // T146w C4 쓸 꼴 안내 · 05-C7 직역 줄
+    if (t.nt === 'say') return el('div', { class: 'pgroup lines' }, t.partner ? el('div', { class: 'bubble', lang: 'ko', 'data-act': 'partner' }, el('div', null, t.partner, t.partner_en ? el('div', { class: 'tiny', lang: 'en' }, t.partner_en) : null)) : null,
+      el('div', { class: 'prompt2 en mat2', lang: 'en' }, t.en), t.form ? el('p', { class: 'dir2 form2', lang: 'en', 'data-act': 'form-hint' }, t.form) : null);   // 12/25 내 문장 말하기: 상대의 말 → 할 말
+    if (t.nt && t.type === 'write') return el('div', { class: 'pgroup' }, el('div', { class: 'prompt2 en', lang: 'en' }, t.prompt), t.form ? el('p', { class: 'dir2 form2', lang: 'en', 'data-act': 'form-hint' }, t.form) : null, U.cueNode((t.cues || [])[0]));   // 12/25 내 이야기: 상황 → 말투와 문장 수 → 단서
+    if (t.type === 'sp_ko_en') return this.markable(t.ko, { cls: 'prompt2 mat2' + (t.nt ? ' lines' : ''), task_id: t.task_id, where: 'sentence' });   // T146u M5 재료 상자
+    if (t.type === 'sp_en_ko') { var lit2 = H.litNode ? H.litNode(t) : null; return t.form || lit2 ? el('div', { class: 'pgroup' }, el('div', { class: 'prompt2 en mat2' + (t.nt ? ' lines' : ''), lang: 'en' }, t.en), lit2, t.form ? el('p', { class: 'dir2 form2', lang: 'en', 'data-act': 'form-hint' }, t.form) : null) : el('div', { class: 'prompt2 en mat2', lang: 'en' }, t.en); }   // T146w C4 쓸 꼴 안내 · 05-C7 직역 줄
     if (t.type === 'sp_qa') return this.markable(t.q_ko, { cls: 'prompt2 mat2', task_id: t.task_id, where: 'question' });
     if (t.type === 'write' && t.frame_ko) return el('div', { class: 'pgroup', 'data-act': 'short-write' }, el('p', { class: 'dir2', lang: 'en' }, t.prompt), el('div', { class: 'prompt2 mat2', lang: 'ko', 'data-act': 'frame' }, t.frame_ko), t.frame_en ? el('p', { class: 'dir2 form2', lang: 'en' }, t.frame_en) : null);   // T093b L0~1 짧은 쓰기: 할 일 → 틀(재료 상자) → 영어 뜻
     if (t.type === 'write') return el('div', { class: 'prompt2 en', lang: 'en' }, t.prompt);
     if (t.type === 'grammar') {   // T146u M5 지시(보통 굵기) + 재료(가장 큼·한국어 글꼴·따로 상자) — 'Rewrite …: 영화를 보고 집에 갔어요.'
       var fbn = H.fbNode(t); if (fbn) return fbn;
       var ins = U.choiceIns(t);   // T093 R77 고르기 문항 = 누르기만('write the whole sentence' 지움)
-      var cut = ins.search(/:\s*(?=[^:]*[가-힣])[^:]*$/);
+      var cut = t.nt === 'fill' ? ins.search(/:/) : ins.search(/:\s*(?=[^:]*[가-힣])[^:]*$/);   // 12/25 빈칸이 대화 속에 있으면 'A:' 가 또 나옴 → 첫 자리에서 나눔
       var node = (cut > 0 && /[A-Za-z]/.test(ins.slice(0, cut))) ? el('div', { class: 'pgroup' }, el('p', { class: 'dir2', lang: 'en', 'data-act': 'directive' }, ins.slice(0, cut).trim()),
-        fixMarked(this.markable(ins.slice(cut + 1).trim(), { cls: 'mat2', task_id: t.task_id, where: 'grammar' }), t.fix))
+        fixMarked(this.markable(ins.slice(cut + 1).trim(), { cls: 'mat2' + (t.nt ? ' lines' : ''), task_id: t.task_id, where: 'grammar' }), t.fix))
         : fixMarked(this.markable(ins, { cls: 'prompt2 en', task_id: t.task_id, where: 'grammar' }), t.fix);
       var stem = t.stem_ko || t.sentence || '';
       if (stem && node.textContent.indexOf(stem) < 0) node = el('div', { class: 'pgroup' }, node, el('div', { class: 'prompt2 mat2', lang: 'ko', 'data-act': 'grammar-stem' }, stem));
@@ -399,12 +402,13 @@
   /* 12/24 (선생님) 모르면 틀린 답을 내지 않고 넘어감: 아래 단추 '모르겠어요'. 문항 하나 = 서버의 건너뜀(채점·과제율에서 빠짐) + 답을 바로 보여 줌.
      읽기처럼 뒤에 할 단계가 더 있으면 이 단계만 비우고 이어 감(끝까지 마치면 그때 서버에 건너뜀) */
   function idkBtn(app, t, st) {
-    if (!st || !/^(type_en|hand|ko_answer|dictation|choice)$/.test(st.kind)) return null;
+    if (!st || !/^(type_en|hand|ko_answer|dictation|choice)$/.test(st.kind) && !(t.nt && st.kind === 'record' && t.steps.length === 1)) return null;   // 12/25 말하기만 있는 유형에도
     return B(U.tx('I don’t know', '모르겠어요', 1), 'idk', function () { app.idk(t, st); }, { 'data-act': 'idk' });
   }
   App.prototype.idk = function (t, st) {
-    var left = t.steps.filter(function (s) { return !s.sub && s !== st; });
-    if (t.type === 'reading' && left.length) { t._idkN = 1; st.sub = { step_id: st.step_id, kind: st.kind, grade_status: 'idk', _idk: 1, auto: null, feedback: [], answer: {} }; t._active = null; this.localCard(t); this.rerenderList(); return; }
+    var left = t.steps.filter(function (s) { return !s.sub && s !== st; }), said = t.nt === 'read_q' && t.steps.some(function (s) { return s.q !== undefined && s.sub && !s.sub._idk; });
+    if (t.nt) this.ntDraft(t, st, '');
+    if (t.type === 'reading' && (left.length || said)) { t._idkN = 1; st.sub = { step_id: st.step_id, kind: st.kind, grade_status: 'idk', _idk: 1, auto: null, feedback: [], answer: {} }; t._active = null; this.localCard(t); if (!left.length) { t._idkN = 0; this.sendIdk(t); } this.rerenderList(); return; }   // 12/25 새 읽기: 답한 물음이 있으면 이 물음만
     t._idk = 1; this.skipTask(t);
   };
   var CARD_B = { reading: 1, listen: 1, sp_qa: 1 };
@@ -448,6 +452,7 @@
       var dpp = H.docParts(t), mo = { cls: 'passage', gloss: t.gloss, task_id: t.task_id, where: 'reading' };   // T146zq 설명 읽기 = 설명 상자 + 문장
       if (dpp && st.kind === 'read') { c.appendChild(H.docHow(dpp)); c.appendChild(this.docSents(t, dpp, mo)); }
       else c.appendChild(this.markable(dpp ? dpp.sents.join('\n') : st.kind === 'record' ? (t.read_aloud || t.text) : t.text, mo));
+    } else if (t.nt === 'read_q') {   // 12/25 물음은 결과(stepResult)에 함께 있음
     } else if (st.kind === 'ko_answer') {
       c.appendChild(H.qBox(t, st, (t.questions || [])[st.q] || {}));   // T146zq
     } else { var pn = this.promptNode(t); if (pn) c.appendChild(pn); }
@@ -472,6 +477,8 @@
       var hn = hintsNode(t); if (hn) card.appendChild(hn);
       var pd = k > 0 ? t.steps[k - 1] : null;   // 바로 앞 카드 결과(뜻 쓰기 맞음/거의 등)
       if (pd && pd.sub) { var rs = this.stepResult(t, pd); if (rs) { [].slice.call(rs.querySelectorAll('[data-act="sending-note"]')).forEach(function (x) { x.remove(); }); if (rs.getAttribute('data-act') !== 'sending-note' && rs.textContent.trim()) cur.appendChild(rs); } }   // 12/07 hw-14: 앞 카드(소리 내어 읽기 등)의 'Sending…/Saved ✓' 줄은 다음 카드에 남기지 않음 — 보내는 상태는 끝 화면 띠가 보임
+    } else if (t.nt === 'read_q' && k > 1) {   // 12/25 바로 앞 물음의 결과
+      var pr = this.stepResult(t, t.steps[k - 1]); if (pr) cur.appendChild(pr);
     } else if (st.kind === 'read') {
       var tt = H.mainTitle(t.title); if (tt && !(U.CLEAN && /^(읽기|Reading)$/.test(tt))) card.appendChild(el('p', { class: 'ttl2', lang: 'ko' }, tt, U.romanNode(tt, true)));
     }
@@ -587,7 +594,7 @@
       if (t.type === 'mission') (t.turns || []).forEach(function (q) { inn.appendChild(el('div', { class: 'bubble', 'data-act': 'kept-q', lang: 'en' }, q)); });
       if (t._lastRec && t._lastRec.url) inn.appendChild(el('div', { class: 'mine', 'data-act': 'kept-rec' }, el('p', { class: 'steplbl' }, L.yours), U.player(t._lastRec.url, { sec: t._lastRec.sec, act: 'my-rec' })));
       var lastEn = t._lastEn || (this._mineEn || {})[t.task_id];   // 12/07 hw-14: 저장 뒤 서버 값으로 다시 그려도 방금 쓴 영어 답이 남음 (옛: 'Saved ✓' 와 함께 사라짐)
-      if (t._lastImg || t._lastTyped || lastEn) inn.appendChild(el('div', { class: 'mine', 'data-act': 'my-answer' }, el('p', { class: 'steplbl' }, L.yours),   // T108e 이 기기에서 방금 쓴 손글씨·사진·타자 (T146u M4b 영어 타자 답도)
+      if (t.nt !== 'read_q' && (t._lastImg || t._lastTyped || lastEn)) inn.appendChild(el('div', { class: 'mine', 'data-act': 'my-answer' }, el('p', { class: 'steplbl' }, L.yours),   // T108e 이 기기에서 방금 쓴 손글씨·사진·타자 (T146u M4b 영어 타자 답도)
         t._lastImg ? el('img', { class: 'thumb', src: t._lastImg, alt: L.yours }) : t._lastTyped ? el('div', { class: 'prompt2', lang: 'ko' }, t._lastTyped) : el('div', { class: 'prompt2 en', lang: 'en' }, lastEn)));
       var pv = false;
       var pvIn = false;   // T146zb 미리 보기도 고르기는 고른 것·정답 (stepResult 안에 미리 보기 줄이 같이 있음)
