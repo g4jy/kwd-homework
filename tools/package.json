@@ -1,0 +1,9 @@
+{
+  "name": "kwd-homework-tools",
+  "private": true,
+  "description": "배포용 사이트를 만드는 도구(tools/build-site.mjs)가 쓰는 것. 학생 화면에는 들어가지 않음.",
+  "type": "module",
+  "dependencies": {
+    "acorn": "8.14.0"
+  }
+}
